@@ -1,5 +1,10 @@
 # SlotGuard
 
+[![SlotGuard CI](https://github.com/manjunath-novus/slotguard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manjunath-novus/slotguard/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 A high-concurrency reservation engine for managing limited inventory
 under competing requests.
 
@@ -123,6 +128,41 @@ Run integration tests:
 uv run pytest -m integration -v
 ```
 
+## Code quality
+
+SlotGuard uses automated development checks to maintain
+consistent and reproducible engineering standards.
+
+| Tool | Responsibility |
+|---|---|
+| Ruff | Linting and formatting |
+| mypy | Strict static type checking |
+| pytest | Automated testing |
+| pytest-cov | Statement and branch coverage |
+| pre-commit | Local Git hooks |
+| GitHub Actions | Continuous integration |
+
+The configured minimum overall test coverage is 85%.
+
+### Run quality checks
+
+```bash
+uv run pre-commit run --all-files
+```
+
+### Generate a coverage report
+
+```bash
+uv run pytest --cov=slotguard --cov-report=term-missing --cov-report=html
+```
+
+The generated HTML report is available at `htmlcov/index.html`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup,
+branch conventions, testing standards and pull request guidelines.
+
 ## Development roadmap
 
 - [x] Application foundation
@@ -130,7 +170,7 @@ uv run pytest -m integration -v
 - [x] Structured logging
 - [x] Liveness endpoint
 - [x] Initial automated tests
-- [ ] Continuous integration and code quality
+- [x] Continuous integration and code quality
 - [ ] PostgreSQL persistence
 - [ ] Authentication and authorization
 - [ ] Event and inventory management
