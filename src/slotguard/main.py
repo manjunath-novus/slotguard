@@ -11,7 +11,6 @@ from slotguard.api.health import router as health_router
 from slotguard.core.config import Settings, get_settings
 from slotguard.core.logging import configure_logging
 
-
 logger = logging.getLogger(__name__)
 
 

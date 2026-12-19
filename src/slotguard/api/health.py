@@ -5,7 +5,6 @@ from typing import Literal
 from fastapi import APIRouter, status
 from pydantic import BaseModel
 
-
 router = APIRouter(
     prefix="/health",
     tags=["Health"],

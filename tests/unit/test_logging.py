@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sys
 from datetime import datetime
 
 from slotguard.core.logging import JsonFormatter
@@ -55,3 +56,30 @@ def test_json_formatter_message_interpolation() -> None:
 
     assert result["level"] == "WARNING"
     assert result["message"] == "Seat A-10 is unavailable"
+
+
+def test_json_formatter_includes_exception() -> None:
+    """Verify exception details are serialized into JSON logs."""
+
+    formatter = JsonFormatter()
+
+    try:
+        raise ValueError("Invalid reservation state")
+    except ValueError:
+        record = logging.LogRecord(
+            name="slotguard.test",
+            level=logging.ERROR,
+            pathname=__file__,
+            lineno=30,
+            msg="Reservation operation failed",
+            args=(),
+            exc_info=sys.exc_info(),
+        )
+
+    result = json.loads(formatter.format(record))
+
+    assert result["level"] == "ERROR"
+    assert result["message"] == "Reservation operation failed"
+    assert "exception" in result
+    assert "ValueError" in result["exception"]
+    assert "Invalid reservation state" in result["exception"]
