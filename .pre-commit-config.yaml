@@ -1,0 +1,30 @@
+repos:
+  - repo: local
+    hooks:
+      - id: uv-lock-check
+        name: Validate dependency lockfile
+        entry: uv lock --check
+        language: unsupported
+        pass_filenames: false
+        files: ^(pyproject\.toml|uv\.lock)$
+
+      - id: ruff-check
+        name: Ruff lint
+        entry: uv run --locked ruff check
+        language: unsupported
+        types: [python]
+        require_serial: true
+
+      - id: ruff-format
+        name: Ruff formatting
+        entry: uv run --locked ruff format --check
+        language: unsupported
+        types: [python]
+        require_serial: true
+
+      - id: mypy
+        name: Mypy static type checking
+        entry: uv run --locked mypy src
+        language: unsupported
+        pass_filenames: false
+        files: ^(src/.*\.py|pyproject\.toml|uv\.lock)$
