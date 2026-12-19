@@ -1,0 +1,87 @@
+name: SlotGuard CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-tests:
+    name: Quality and Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      SLOTGUARD_ENVIRONMENT: testing
+      SLOTGUARD_DEBUG: "false"
+      SLOTGUARD_LOG_LEVEL: INFO
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.13.15"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install Python
+        run: uv python install 3.12
+
+      - name: Validate dependency lockfile
+        run: uv lock --check
+
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      - name: Verify Python environment
+        run: |
+          uv run --locked python --version
+          uv --version
+
+      - name: Run Ruff linting
+        run: uv run --locked ruff check .
+
+      - name: Check code formatting
+        run: uv run --locked ruff format --check .
+
+      - name: Run strict type checking
+        run: uv run --locked mypy src
+
+      - name: Run tests with coverage
+        run: |
+          uv run --locked pytest \
+            --cov=slotguard \
+            --cov-report=term-missing \
+            --cov-report=xml \
+            --cov-report=html \
+            -v
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: |
+            coverage.xml
+            htmlcov/
+          retention-days: 7
+          if-no-files-found: warn
