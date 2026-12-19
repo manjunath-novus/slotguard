@@ -5,7 +5,6 @@ from importlib.metadata import version
 import pytest
 from httpx import AsyncClient
 
-
 pytestmark = pytest.mark.integration
 
 
@@ -27,9 +26,7 @@ async def test_liveness_content_type(
 
     response = await client.get("/health/live")
 
-    assert response.headers["content-type"].startswith(
-        "application/json"
-    )
+    assert response.headers["content-type"].startswith("application/json")
 
 
 async def test_openapi_metadata(
