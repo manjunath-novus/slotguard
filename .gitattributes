@@ -1,0 +1,35 @@
+# Normalize text files across operating systems
+* text=auto
+
+# Python source
+*.py text eol=lf
+
+# Configuration
+*.toml text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.ini text eol=lf
+
+# Documentation
+*.md text eol=lf
+
+# Database scripts
+*.sql text eol=lf
+
+# Docker and shell scripts
+Dockerfile text eol=lf
+*.sh text eol=lf
+
+# PowerShell scripts
+*.ps1 text eol=crlf
+
+# Dependency lockfile
+uv.lock text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary

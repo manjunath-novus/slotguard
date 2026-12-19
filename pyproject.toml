@@ -1,0 +1,42 @@
+[project]
+name = "slotguard"
+version = "0.1.0"
+description = "High-concurrency reservation engine with transactional inventory management and PostgreSQL-enforced consistency."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+
+authors = [
+    { name = "Manjunath" }
+]
+
+keywords = [
+    "fastapi",
+    "postgresql",
+    "reservations",
+    "concurrency",
+    "transactions",
+    "redis",
+]
+
+dependencies = [
+    "fastapi>=0.168.3",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[project.urls]
+Repository = "https://github.com/manjunath-novus/slotguard"
+Issues = "https://github.com/manjunath-novus/slotguard/issues"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
