@@ -1,0 +1,65 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Test artifacts
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+test-results/
+
+# Static analysis
+.mypy_cache/
+.ruff_cache/
+.pytype/
+
+# IDE and editor configuration
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Application logs
+*.log
+logs/
+
+# Local database and runtime data
+*.sqlite3
+*.db
+postgres_data/
+redis_data/
+
+# Local benchmark artifacts
+benchmarks/output/
+
+# Temporary files
+*.tmp
+*.bak
+
+# Private keys and certificates
+*.pem
+*.key

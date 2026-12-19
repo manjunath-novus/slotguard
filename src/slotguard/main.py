@@ -1,0 +1,55 @@
+"""FastAPI application factory for SlotGuard."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from importlib.metadata import version
+
+from fastapi import FastAPI
+
+from slotguard.api.health import router as health_router
+from slotguard.core.config import Settings, get_settings
+from slotguard.core.logging import configure_logging
+
+
+logger = logging.getLogger(__name__)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create and configure a SlotGuard application instance."""
+
+    if settings is None:
+        settings = get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Manage application startup and shutdown."""
+
+        configure_logging(settings)
+
+        logger.info(
+            "Starting %s in %s environment",
+            app.title,
+            settings.environment,
+        )
+
+        try:
+            yield
+        finally:
+            logger.info("Shutting down %s", app.title)
+
+    app = FastAPI(
+        title=settings.app_name,
+        description=(
+            "High-concurrency reservation engine for managing "
+            "limited inventory through transactional reservations "
+            "and database-enforced consistency."
+        ),
+        version=version("slotguard"),
+        debug=settings.debug,
+        lifespan=lifespan,
+    )
+
+    app.include_router(health_router)
+
+    return app
