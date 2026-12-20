@@ -66,6 +66,16 @@ jobs:
       - name: Run strict type checking
         run: uv run --locked mypy src
 
+      - name: Build and smoke-test the local stack
+        run: |
+          uv run --locked python scripts/init_env.py
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 150
+          test "$(docker compose exec -T api id -u)" = 10001
+          docker compose exec -T redis redis-cli ping | grep -qx PONG
+          docker compose exec -T postgres psql -U slotguard -d slotguard -c "SELECT 1"
+          curl --fail --silent --show-error http://127.0.0.1:8010/health/live
+
       - name: Run tests with coverage
         run: |
           uv run --locked pytest \
@@ -85,3 +95,7 @@ jobs:
             htmlcov/
           retention-days: 7
           if-no-files-found: warn
+
+      - name: Stop Compose services
+        if: always() && hashFiles('.env') != ''
+        run: docker compose down
