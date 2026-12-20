@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from slotguard.api.health import router as health_router
 from slotguard.core.config import Settings, get_settings
 from slotguard.core.logging import configure_logging
+from slotguard.db.session import open_resources
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
         try:
-            yield
+            async with open_resources(settings) as resources:
+                app.state.resources = resources
+                yield
         finally:
             logger.info("Shutting down %s", app.title)
 

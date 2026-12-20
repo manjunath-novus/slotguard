@@ -34,7 +34,13 @@ Install local Git hooks.
 uv run pre-commit install
 ```
 
-Create a local `.env` file using `.env.example` as a reference.
+Start Docker Desktop and initialize the development dependencies.
+
+```bash
+uv run --locked python scripts/init_env.py
+docker compose up --wait postgres redis
+uv run --locked alembic upgrade head
+```
 
 Start the development server.
 
