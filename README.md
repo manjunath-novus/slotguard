@@ -41,8 +41,7 @@ testing.
 | Dependency management | uv |
 | Testing | Pytest, pytest-asyncio, HTTPX |
 
-Planned infrastructure includes PostgreSQL, SQLAlchemy, Alembic,
-Redis and Docker Compose.
+Docker Compose runs PostgreSQL 17, Redis 7 and the FastAPI service.
 
 ## Getting started
 
@@ -65,25 +64,44 @@ cd slotguard
 uv sync --locked
 ```
 
-### Configure the environment
+### Run the local stack
 
-Windows PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Linux and macOS:
+Start Docker Desktop with Linux containers. From the repository root run
 
 ```bash
-cp .env.example .env
+uv run --locked python scripts/init_env.py
+docker compose config --quiet
+docker compose up --build --wait --wait-timeout 150
+docker compose ps
+docker compose exec -T api id -u
+docker compose exec -T redis redis-cli ping
+docker compose exec -T postgres psql -U slotguard -d slotguard -c "SELECT 1"
 ```
 
-### Start the development server
+The setup script creates a private `.env` or appends only missing credentials.
+Keep the generated credentials with the existing PostgreSQL volume. Changing
+a password in the file alone cannot rotate credentials in an existing cluster.
+The bootstrap PostgreSQL role is for local development only.
+
+Expect three healthy containers, API UID 10001, PONG and a single row.
+Open [Docker liveness](http://127.0.0.1:8010/health/live) or
+[Docker Swagger UI](http://127.0.0.1:8010/docs).
+All published ports bind to loopback. Override API port 8010, PostgreSQL
+port 55432 or Redis port 56379 in `.env` if occupied. Within Compose,
+use `postgres:5432` and `redis:6379`.
+
+`docker compose down` preserves the PostgreSQL volume. Redis is ephemeral.
+For startup issues check `docker compose logs --tail 50 api postgres redis`.
+Avoid posting credentials or expanded Compose configuration in issue reports.
+
+### Run the API directly for hot reload
 
 ```bash
-uv run uvicorn slotguard.main:create_app --factory --reload
+docker compose up -d --wait postgres redis
+uv run --locked uvicorn slotguard.main:create_app --factory --reload
 ```
+
+The links below use the host development server on port 8000.
 
 ## API documentation
 
