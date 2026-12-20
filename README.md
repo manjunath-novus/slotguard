@@ -16,9 +16,8 @@ reservation system.
 
 Under active development.
 
-The current implementation establishes the FastAPI application
-foundation, typed configuration, structured logging and automated
-testing.
+FastAPI now checks PostgreSQL and Redis readiness and provides
+request-scoped database sessions. Booking endpoints are still planned.
 
 ## Engineering objectives
 
@@ -126,7 +125,40 @@ GET /health/live
 }
 ```
 
+## Readiness and database setup
+
+The API owns one SQLAlchemy async engine per process using asyncpg. Each request
+gets a separate session. Services control transactions with `async with session.begin()`.
+With the default pool size of 5 and overflow limit of 5, each API process can
+borrow up to 10 connections. Allow extra capacity for workers and migrations.
+The app disposes both client pools on shutdown.
+
+| PostgreSQL | Redis | GET /health/ready | Status |
+|---|---|---|---|
+| Up | Up | 200 | ready |
+| Up | Down | 200 | degraded |
+| Down | Either | 503 | unavailable |
+
+The probes run concurrently with a two-second default timeout.
+Liveness remains independent. The API does not apply migrations on startup.
+Run Alembic on the host with the Compose database running.
+
+```bash
+uv run --locked alembic upgrade head
+uv run --locked alembic current
+uv run --locked alembic check
+```
+
+There are no business table revisions yet, so current can be empty.
+Future revisions should import the model metadata, be reviewed before upgrade
+and be tested in a disposable development database.
+
 ## Running tests
+
+Start the services first with `docker compose up -d --wait postgres redis`.
+Use a dedicated development environment. The rollback test uses a PostgreSQL
+temporary table. Outage tests connect to closed ports without stopping containers.
+To run the offline subset use `uv run pytest -m "not services"`.
 
 Run the complete test suite:
 
@@ -189,7 +221,8 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Liveness endpoint
 - [x] Initial automated tests
 - [x] Continuous integration and code quality
-- [ ] PostgreSQL persistence
+- [x] PostgreSQL connection pool and Alembic environment
+- [ ] Persistent reservation records
 - [ ] Authentication and authorization
 - [ ] Event and inventory management
 - [ ] Transactional reservation engine

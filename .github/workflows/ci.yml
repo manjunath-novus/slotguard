@@ -76,6 +76,12 @@ jobs:
           docker compose exec -T postgres psql -U slotguard -d slotguard -c "SELECT 1"
           curl --fail --silent --show-error http://127.0.0.1:8010/health/live
 
+      - name: Verify readiness and migrations
+        run: |
+          curl -fsS http://127.0.0.1:8010/health/ready | python -c 'import json,sys; assert json.load(sys.stdin)["status"] == "ready"'
+          uv run --locked alembic upgrade head
+          uv run --locked alembic check
+
       - name: Run tests with coverage
         run: |
           uv run --locked pytest \

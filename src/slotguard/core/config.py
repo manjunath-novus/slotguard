@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +31,18 @@ class Settings(BaseSettings):
     ] = "development"
 
     debug: bool = False
+
+    db_host: str = "127.0.0.1"
+    db_port: int = Field(default=55432, ge=1, le=65535)
+    db_name: str = "slotguard"
+    db_user: str = "slotguard"
+    db_password: SecretStr | None = None
+    db_pool_size: int = Field(default=5, ge=1)
+    db_max_overflow: int = Field(default=5, ge=0)
+    redis_host: str = "127.0.0.1"
+    redis_port: int = Field(default=56379, ge=1, le=65535)
+    redis_password: SecretStr | None = None
+    probe_timeout: float = Field(default=2.0, gt=0, le=10)
 
     log_level: Literal[
         "DEBUG",
