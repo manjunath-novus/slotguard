@@ -17,7 +17,9 @@ reservation system.
 Under active development.
 
 FastAPI now checks PostgreSQL and Redis readiness and provides
-request-scoped database sessions. Booking endpoints are still planned.
+request-scoped database sessions. PostgreSQL enforces one active claim per
+concert seat. The tests exercise database transactions directly. Booking
+endpoints and automated hold expiry are still planned.
 
 ## Engineering objectives
 
@@ -150,6 +152,7 @@ uv run --locked alembic check
 ```
 
 Revision `0001_inventory` creates users, events and assigned seats.
+Revision `0002_reservations` adds reservation history and a partial unique index.
 Read the [schema notes](docs/schema.md) before changing these tables.
 Apply migrations before running integration tests, including on a fresh volume.
 
@@ -177,6 +180,21 @@ Run integration tests:
 ```bash
 uv run pytest -m integration -v
 ```
+
+### Two writers competing for a seat
+
+Run against a migrated local development database. The fixture commits two
+synthetic users and a seat, then removes its rows after the test. Use an
+isolated test database. A hard stop can leave synthetic rows behind.
+
+```bash
+uv run --locked pytest -m concurrency -v
+```
+
+The second insert waits on the first. PostgreSQL rejects it if the first
+writer commits, and accepts it if the first rolls back. A separate session
+checks the committed owner. This tests the index, with no HTTP traffic.
+See [the transaction sequence](docs/schema.md#two-writers).
 
 ## Code quality
 
@@ -222,7 +240,7 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Initial automated tests
 - [x] Continuous integration and code quality
 - [x] PostgreSQL connection pool and Alembic environment
-- [ ] Persistent reservation records
+- [x] Persistent reservation records
 - [ ] Authentication and authorization
 - [ ] Event and inventory management
 - [ ] Transactional reservation engine
