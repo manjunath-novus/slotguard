@@ -1,4 +1,4 @@
-"""Shared metadata for Alembic and future models."""
+"""Shared metadata for Alembic and SlotGuard models."""
 
 from sqlalchemy.orm import DeclarativeBase
 
