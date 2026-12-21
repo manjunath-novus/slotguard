@@ -1,12 +1,23 @@
 # Concert inventory
 
 A seat represents a single admission to one concert. Two performances at
-the same venue have different seat rows. A reservation will point to a
+the same venue have different seat rows. A reservation points to a
 seat ID, so the event can be found without storing a second event ID.
 
 ```mermaid
 erDiagram
     EVENTS ||--o{ SEATS : offers
+    SEATS ||--o{ RESERVATIONS : records
+    USERS ||--o{ RESERVATIONS : owns
+    RESERVATIONS {
+        uuid id PK
+        uuid seat_id FK
+        uuid user_id FK
+        varchar status
+        timestamptz held_at
+        timestamptz expires_at
+        timestamptz resolved_at
+    }
     EVENTS {
         uuid id PK
         varchar title
@@ -51,3 +62,70 @@ against a local development database. Run
 `uv run --locked pytest tests/integration/test_inventory.py -q`.
 These tests roll back their transactions. Test downgrades only against
 disposable databases because reversing the revision drops its tables.
+
+## Reservation history in revision 0002_reservations
+
+```sql
+CREATE UNIQUE INDEX uq_reservations_active_seat
+ON reservations (seat_id)
+WHERE status IN ('HELD', 'CONFIRMED');
+```
+
+A unique constraint on seat_id alone would reject a new hold after
+cancellation. Including status in a composite unique key would allow
+one HELD and one CONFIRMED row simultaneously. The partial index covers
+both active states with one key and excludes closed holds.
+
+```mermaid
+stateDiagram-v2
+    [*] --> HELD
+    HELD --> CONFIRMED : before deadline
+    HELD --> CANCELLED : before deadline
+    HELD --> EXPIRED : at or after deadline
+```
+
+AVAILABLE is derived from enabled inventory with no active claim. The
+trigger compares OLD and NEW, preserves the seat, owner and hold terms
+and timestamps the decision using PostgreSQL clock_timestamp(). This
+checks the wall clock even after waiting in a transaction. These rules
+cover inserts and updates. Database permissions must separately restrict
+deletion. In this version cancellation applies to unconfirmed holds only.
+Refunds or reversals of confirmed bookings would need a separate policy.
+
+The passage of time cannot remove an index entry. An overdue HELD row
+still blocks a new claim until the service or worker explicitly marks it
+EXPIRED. The partial (expires_at, id) index supports due-hold scans. The
+other indexes support owner and seat history, including closed rows.
+
+## Two writers
+
+```mermaid
+sequenceDiagram
+    participant A as Writer A
+    participant DB as PostgreSQL
+    participant B as Writer B
+    A->>DB: Insert HELD for seat S
+    B->>DB: Insert HELD for seat S
+    A->>DB: Check pg_blocking_pids for B
+    DB-->>A: A is blocking B
+    alt A commits
+        A->>DB: COMMIT
+        DB-->>B: Unique violation 23505
+        B->>DB: ROLLBACK
+    else A aborts
+        A->>DB: ROLLBACK
+        DB-->>B: Insert accepted
+        B->>DB: COMMIT
+    end
+```
+
+A fresh observer session must find exactly one HELD row and the expected
+user ID. The test waits for a real blocking relationship and has a timeout.
+It exercises two SQL transactions on separate connections. It does not
+measure throughput or prove the future 100-client HTTP scenario.
+
+The service must still lock the seat row, check sale eligibility and
+ownership, and expire stale holds before attempting a replacement.
+Only the conflict on this specific index should map to a seat conflict.
+Alembic comparison does not validate trigger logic. Run the lifecycle tests
+after editing migration SQL.
