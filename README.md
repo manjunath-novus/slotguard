@@ -149,9 +149,9 @@ uv run --locked alembic current
 uv run --locked alembic check
 ```
 
-There are no business table revisions yet, so current can be empty.
-Future revisions should import the model metadata, be reviewed before upgrade
-and be tested in a disposable development database.
+Revision `0001_inventory` creates users, events and assigned seats.
+Read the [schema notes](docs/schema.md) before changing these tables.
+Apply migrations before running integration tests, including on a fresh volume.
 
 ## Running tests
 
