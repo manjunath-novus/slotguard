@@ -49,3 +49,14 @@ class Account(BaseModel):
     id: UUID
     email: str
     role: Literal["USER", "ADMIN"]
+
+
+class AccessToken(BaseModel):
+    access_token: str = Field(repr=False)
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+
+
+class InventorySummary(BaseModel):
+    total_seats: int
+    enabled_seats: int

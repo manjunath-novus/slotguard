@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     redis_port: int = Field(default=56379, ge=1, le=65535)
     redis_password: SecretStr | None = None
     probe_timeout: float = Field(default=2.0, gt=0, le=10)
+    session_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
 
     log_level: Literal[
         "DEBUG",

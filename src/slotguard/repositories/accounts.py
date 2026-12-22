@@ -1,5 +1,6 @@
 """Account statements. Callers own the transaction."""
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,3 +17,7 @@ async def insert_account(
         .returning(User)
     )
     return await db.scalar(statement)
+
+
+async def by_email(db: AsyncSession, email: str) -> User | None:
+    return await db.scalar(select(User).where(User.email == email))
