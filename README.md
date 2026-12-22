@@ -18,7 +18,7 @@ Under active development.
 
 FastAPI now checks PostgreSQL and Redis readiness and provides
 request-scoped database sessions. PostgreSQL enforces one active claim per
-concert seat. The tests exercise database transactions directly. Booking
+concert seat. [Account registration](docs/authentication.md) is available. Booking
 endpoints and automated hold expiry are still planned.
 
 ## Engineering objectives
@@ -126,6 +126,11 @@ GET /health/live
   "status": "ok"
 }
 ```
+
+## Accounts
+
+Register with `POST /api/v1/auth/register` after migrating the database.
+See [account rules and error responses](docs/authentication.md).
 
 ## Readiness and database setup
 

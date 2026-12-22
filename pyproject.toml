@@ -21,7 +21,10 @@ keywords = [
 
 dependencies = [
     "alembic>=1.15,<2",
+    "anyio>=4.8,<5",
+    "argon2-cffi>=25.1.0,<26",
     "asyncpg>=0.30,<1",
+    "email-validator>=2.2,<3",
     "fastapi>=0.168.3",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",

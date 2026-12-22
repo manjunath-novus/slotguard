@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from slotguard.core.config import Settings
 from slotguard.db.session import open_resources
 
+from .auth_helpers import auth_case as auth_case
+
 
 @pytest.fixture
 async def db() -> AsyncIterator[AsyncSession]:
