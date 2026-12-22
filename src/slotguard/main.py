@@ -7,9 +7,12 @@ from importlib.metadata import version
 
 from fastapi import FastAPI
 
+from slotguard.api.auth import router as auth_router
 from slotguard.api.health import router as health_router
 from slotguard.core.config import Settings, get_settings
+from slotguard.core.errors import install_handlers
 from slotguard.core.logging import configure_logging
+from slotguard.core.passwords import Passwords
 from slotguard.db.session import open_resources
 
 logger = logging.getLogger(__name__)
@@ -36,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             async with open_resources(settings) as resources:
                 app.state.resources = resources
+                app.state.passwords = Passwords()
                 yield
         finally:
             logger.info("Shutting down %s", app.title)
@@ -53,5 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(health_router)
+    install_handlers(app)
+    app.include_router(auth_router, prefix=settings.api_v1_prefix)
 
     return app
