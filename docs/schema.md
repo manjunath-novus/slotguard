@@ -9,6 +9,13 @@ erDiagram
     EVENTS ||--o{ SEATS : offers
     SEATS ||--o{ RESERVATIONS : records
     USERS ||--o{ RESERVATIONS : owns
+    USERS ||--o{ ACCESS_SESSIONS : authenticates
+    ACCESS_SESSIONS {
+        bytea token_digest PK
+        uuid user_id FK
+        timestamptz created_at
+        timestamptz expires_at
+    }
     RESERVATIONS {
         uuid id PK
         uuid seat_id FK
@@ -129,3 +136,11 @@ ownership, and expire stale holds before attempting a replacement.
 Only the conflict on this specific index should map to a seat conflict.
 Alembic comparison does not validate trigger logic. Run the lifecycle tests
 after editing migration SQL.
+
+## Session storage in revision 0003_access_sessions
+
+Each access session stores a 32-byte token digest as the primary key. User
+deletion cascades to sessions, while reservations continue to restrict user
+deletion. The user_id index supports per-user lookups. The expires_at index
+supports future cleanup. Expired rows are rejected at read time even if
+cleanup has not run. See [authentication](authentication.md).

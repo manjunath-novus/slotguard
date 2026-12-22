@@ -18,7 +18,7 @@ Under active development.
 
 FastAPI now checks PostgreSQL and Redis readiness and provides
 request-scoped database sessions. PostgreSQL enforces one active claim per
-concert seat. [Account registration](docs/authentication.md) is available. Booking
+concert seat. [Authentication and admin access](docs/authentication.md) are available. Booking
 endpoints and automated hold expiry are still planned.
 
 ## Engineering objectives
@@ -129,8 +129,18 @@ GET /health/live
 
 ## Accounts
 
-Register with `POST /api/v1/auth/register` after migrating the database.
-See [account rules and error responses](docs/authentication.md).
+Run migrations first. See [account rules, examples and limitations](docs/authentication.md).
+
+| Route | Access | Success |
+|---|---|---|
+| POST /api/v1/auth/register | Public | 201, regular user |
+| POST /api/v1/auth/login | Public | 200, bearer token |
+| GET /api/v1/auth/me | Signed in | 200, current account |
+| POST /api/v1/auth/logout | Signed in | 204, current session revoked |
+| GET /api/v1/admin/inventory/summary | Admin | 200, total and enabled seats |
+
+Run `uv run --locked python scripts/check_auth.py` against the local Compose
+API after startup and migration. It uses and removes a synthetic account.
 
 ## Readiness and database setup
 
@@ -158,6 +168,7 @@ uv run --locked alembic check
 
 Revision `0001_inventory` creates users, events and assigned seats.
 Revision `0002_reservations` adds reservation history and a partial unique index.
+Revision `0003_access_sessions` adds expiring access sessions.
 Read the [schema notes](docs/schema.md) before changing these tables.
 Apply migrations before running integration tests, including on a fresh volume.
 
@@ -193,7 +204,7 @@ synthetic users and a seat, then removes its rows after the test. Use an
 isolated test database. A hard stop can leave synthetic rows behind.
 
 ```bash
-uv run --locked pytest -m concurrency -v
+uv run --locked pytest tests/integration/test_seat_race.py -v
 ```
 
 The second insert waits on the first. PostgreSQL rejects it if the first
@@ -246,7 +257,7 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Continuous integration and code quality
 - [x] PostgreSQL connection pool and Alembic environment
 - [x] Persistent reservation records
-- [ ] Authentication and authorization
+- [x] Authentication and role-based access
 - [ ] Event and inventory management
 - [ ] Transactional reservation engine
 - [ ] Reservation expiration and recovery

@@ -2,6 +2,7 @@
 
 from anyio import CapacityLimiter, to_thread
 from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
 from argon2.low_level import Type
 from pydantic import SecretStr
 
@@ -17,3 +18,14 @@ class Passwords:
         return await to_thread.run_sync(
             self._hasher.hash, secret.get_secret_value(), limiter=self._limit
         )
+
+    async def verify(self, encoded: str, secret: SecretStr) -> bool:
+        try:
+            return await to_thread.run_sync(
+                self._hasher.verify,
+                encoded,
+                secret.get_secret_value(),
+                limiter=self._limit,
+            )
+        except (InvalidHashError, VerificationError):
+            return False
