@@ -127,6 +127,17 @@ GET /health/live
 }
 ```
 
+## Concerts
+
+Administrators create future concerts. Anyone can browse upcoming shows or
+look up one event. See [examples and cursor pagination](docs/events.md).
+
+| Method | Path | Access |
+|---|---|---|
+| POST | /api/v1/admin/events | Admin |
+| GET | /api/v1/events | Public |
+| GET | /api/v1/events/{event_id} | Public |
+
 ## Accounts
 
 Run migrations first. See [account rules, examples and limitations](docs/authentication.md).
@@ -258,7 +269,8 @@ branch conventions, testing standards and pull request guidelines.
 - [x] PostgreSQL connection pool and Alembic environment
 - [x] Persistent reservation records
 - [x] Authentication and role-based access
-- [ ] Event and inventory management
+- [x] Event creation and browsing
+- [ ] Seat inventory and availability
 - [ ] Transactional reservation engine
 - [ ] Reservation expiration and recovery
 - [ ] Idempotent request processing

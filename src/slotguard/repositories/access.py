@@ -55,3 +55,17 @@ async def revoke(db: AsyncSession, digest: bytes) -> bool:
         .returning(AccessSession.user_id)
     )
     return await db.scalar(statement) is not None
+
+
+async def lock_role(db: AsyncSession, digest: bytes) -> str | None:
+    """Hold shared locks on the user and session through an admin write."""
+    statement = (
+        select(User.role)
+        .join(AccessSession)
+        .where(
+            AccessSession.token_digest == digest,
+            AccessSession.expires_at > func.clock_timestamp(),
+        )
+        .with_for_update(read=True)
+    )
+    return await db.scalar(statement)

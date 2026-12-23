@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from slotguard.api.admin import router as admin_router
 from slotguard.api.auth import router as auth_router
+from slotguard.api.events import router as events_router
 from slotguard.api.health import router as health_router
 from slotguard.core.config import Settings, get_settings
 from slotguard.core.errors import install_handlers
@@ -62,5 +63,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_handlers(app)
     app.include_router(auth_router, prefix=settings.api_v1_prefix)
     app.include_router(admin_router, prefix=settings.api_v1_prefix)
+    app.include_router(events_router, prefix=settings.api_v1_prefix)
 
     return app
