@@ -114,3 +114,44 @@ async def test_waiting_writer(race: Race, commit_first: bool) -> None:
         )
         expected = race.first if commit_first else race.second
         assert rows.all() == [(expected, "HELD")]
+
+
+@pytest.mark.parametrize(
+    "hold_first", [True, False], ids=["hold-first", "disable-first"]
+)
+async def test_hold_and_disable_cannot_both_commit(
+    race: Race, hold_first: bool
+) -> None:
+    async def attempt(session: AsyncSession) -> None:
+        with pytest.raises(IntegrityError, match="fk_reservations_seat_enabled"):
+            await session.commit()
+        await session.rollback()
+
+    async with (
+        asyncio.timeout(15),
+        race.sessions() as first,
+        race.sessions() as second,
+        asyncio.TaskGroup() as writers,
+    ):
+        reserver, admin = (first, second) if hold_first else (second, first)
+        pid = await second.scalar(select(func.pg_backend_pid()))
+        seat = await admin.get(Seat, race.seat_id)
+        assert seat
+        seat.is_enabled = False
+        reserver.add(hold(race.seat_id, race.first))
+        await first.flush()
+        waiting = writers.create_task(attempt(second))
+        blocked = text("SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))")
+        while not await first.scalar(blocked, {"pid": pid}):
+            assert not waiting.done(), "Expected a foreign-key wait"
+            await asyncio.sleep(0.01)
+        await first.commit()
+        await waiting
+
+    async with race.sessions() as observer:
+        current = await observer.get(Seat, race.seat_id)
+        assert current and current.is_enabled is hold_first
+        rows = await observer.scalars(
+            select(Reservation.status).where(Reservation.seat_id == race.seat_id)
+        )
+        assert rows.all() == (["HELD"] if hold_first else [])

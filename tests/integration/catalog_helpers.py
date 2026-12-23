@@ -6,9 +6,10 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 
-from slotguard.db.inventory import Event, User
+from slotguard.db.inventory import Event, Seat, User
+from slotguard.db.reservations import Reservation
 
 from .auth_helpers import AuthCase
 
@@ -53,4 +54,8 @@ async def catalog(auth_case: AuthCase) -> AsyncIterator[Catalog]:
         yield show
     finally:
         async with c.sessions.begin() as db:
+            events = select(Event.id).where(Event.title == show.title)
+            seats = select(Seat.id).where(Seat.event_id.in_(events))
+            await db.execute(delete(Reservation).where(Reservation.seat_id.in_(seats)))
+            await db.execute(delete(Seat).where(Seat.event_id.in_(events)))
             await db.execute(delete(Event).where(Event.title == show.title))
