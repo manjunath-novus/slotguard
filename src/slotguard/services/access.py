@@ -2,6 +2,8 @@
 
 import re
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from hashlib import sha256
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,3 +59,15 @@ async def logout(db: AsyncSession, token: str) -> None:
     async with db.begin():
         if not await access.revoke(db, digest):
             raise unauthorized()
+
+
+@asynccontextmanager
+async def admin_write(db: AsyncSession, token: str) -> AsyncIterator[None]:
+    """Recheck authorization in the same transaction that commits the change."""
+    async with db.begin():
+        role = await access.lock_role(db, token_digest(token))
+        if role is None:
+            raise unauthorized()
+        if role != "ADMIN":
+            raise AppError(403, "forbidden", "Administrator access required.")
+        yield

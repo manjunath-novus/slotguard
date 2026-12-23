@@ -1,0 +1,56 @@
+"""Local synthetic concert data with a real admin session."""
+
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import delete, update
+
+from slotguard.db.inventory import Event, User
+
+from .auth_helpers import AuthCase
+
+
+@dataclass
+class Catalog:
+    case: AuthCase
+    title: str
+    headers: dict[str, str]
+
+    def payload(self, start: datetime | None = None) -> dict[str, str]:
+        start = start or (datetime.now(UTC) + timedelta(days=7))
+        return {"title": self.title, "venue": "Hall A", "starts_at": start.isoformat()}
+
+    async def create(self, start: datetime | None = None) -> str:
+        response = await self.case.client.post(
+            "admin/events", headers=self.headers, json=self.payload(start)
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["id"])
+
+    async def role(self, role: str) -> None:
+        async with self.case.sessions.begin() as db:
+            await db.execute(
+                update(User).where(User.email == self.case.email).values(role=role)
+            )
+
+
+@pytest.fixture
+async def catalog(auth_case: AuthCase) -> AsyncIterator[Catalog]:
+    c = auth_case
+    assert (await c.client.post("auth/register", json=c.credentials)).status_code == 201
+    login = await c.client.post("auth/login", json=c.credentials)
+    assert login.status_code == 200
+    show = Catalog(
+        c,
+        f"show-{uuid4().hex}",
+        {"Authorization": "Bearer " + login.json()["access_token"]},
+    )
+    await show.role("ADMIN")
+    try:
+        yield show
+    finally:
+        async with c.sessions.begin() as db:
+            await db.execute(delete(Event).where(Event.title == show.title))
