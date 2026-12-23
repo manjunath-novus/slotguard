@@ -24,6 +24,7 @@ erDiagram
         timestamptz held_at
         timestamptz expires_at
         timestamptz resolved_at
+        boolean requires_enabled
     }
     EVENTS {
         uuid id PK
@@ -36,6 +37,7 @@ erDiagram
         uuid event_id FK
         varchar label
         boolean is_enabled
+        integer version
     }
     USERS {
         uuid id PK
@@ -49,7 +51,7 @@ erDiagram
 ## Decisions in revision 0001_inventory
 
 - PostgreSQL supplies UUIDs and account creation timestamps. Store instants
-  with time zones. A later API will require an explicit UTC offset on input.
+  with time zones. The event API requires an explicit UTC offset on input.
 - Store one lower-case account email without whitespace. Normalize it before
   insertion. Full email validation, password hashing and permissions belong
   to the authentication layer. New accounts default to USER.
@@ -144,3 +146,38 @@ deletion cascades to sessions, while reservations continue to restrict user
 deletion. The user_id index supports per-user lookups. The expires_at index
 supports future cleanup. Expired rows are rejected at read time even if
 cleanup has not run. See [authentication](authentication.md).
+
+## Enabled seats in revision 0004_seat_version
+
+The seat editing API increments seats.version on every accepted edit.
+The update matches event_id, seat ID and expected_version in one statement.
+This detects stale client edits even if a seat is toggled off and back on
+between the read and the write. A direct SQL maintenance operation must
+also increment the version if it changes administrative state.
+
+The partial unique index still limits active reservations per seat. A second
+rule forbids an active reservation and a disabled seat from coexisting.
+
+| Reservation status | Generated requires_enabled | Composite foreign key |
+|---|---|---|
+| HELD or CONFIRMED | true | Must find (seat_id, true) in seats |
+| CANCELLED or EXPIRED | NULL | MATCH SIMPLE skips the composite check |
+
+A unique key on seats(id, is_enabled) backs this second foreign key. The
+original foreign key on seat_id still protects historical rows. PostgreSQL
+coordinates both write orders. An active hold prevents disabling the seat,
+and disabling first prevents a new hold. The migration costs an additional
+index and stored generated column. On a large populated database, plan for
+table locks, rewriting reservation rows and validating existing references.
+
+Before upgrading a database with imported rows, check for existing conflicts.
+
+```sql
+SELECT s.id, r.status
+FROM seats AS s JOIN reservations AS r ON s.id = r.seat_id
+WHERE NOT s.is_enabled AND r.status IN ('HELD', 'CONFIRMED');
+```
+
+The query should return zero rows. Investigate conflicts before migration.
+Downgrading removes the new guard and discards all seat versions. Only test
+downgrades on a disposable database.

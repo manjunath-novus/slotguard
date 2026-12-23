@@ -5,9 +5,11 @@ from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     FetchedValue,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     String,
     func,
@@ -21,6 +23,11 @@ from slotguard.db.base import Base
 class Reservation(Base):
     __tablename__ = "reservations"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["seat_id", "requires_enabled"],
+            ["seats.id", "seats.is_enabled"],
+            name="fk_reservations_seat_enabled",
+        ),
         CheckConstraint(
             "status IN ('HELD', 'CONFIRMED', 'CANCELLED', 'EXPIRED')",
             name="ck_reservations_status",
@@ -62,4 +69,9 @@ class Reservation(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_onupdate=FetchedValue()
+    )
+    requires_enabled: Mapped[bool | None] = mapped_column(
+        Computed(
+            "CASE WHEN status IN ('HELD', 'CONFIRMED') THEN true END", persisted=True
+        )
     )

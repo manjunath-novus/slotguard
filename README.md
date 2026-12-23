@@ -18,8 +18,8 @@ Under active development.
 
 FastAPI now checks PostgreSQL and Redis readiness and provides
 request-scoped database sessions. PostgreSQL enforces one active claim per
-concert seat. [Authentication and admin access](docs/authentication.md) are available. Booking
-endpoints and automated hold expiry are still planned.
+concert seat. Administrators manage events and seats. Visitors can browse
+the public seat map. Booking endpoints and automated expiry are still planned.
 
 ## Engineering objectives
 
@@ -137,6 +137,14 @@ look up one event. See [examples and cursor pagination](docs/events.md).
 | POST | /api/v1/admin/events | Admin |
 | GET | /api/v1/events | Public |
 | GET | /api/v1/events/{event_id} | Public |
+| POST | /api/v1/admin/events/{event_id}/seats | Admin |
+| PATCH | /api/v1/admin/events/{event_id}/seats/{seat_id} | Admin |
+| GET | /api/v1/events/{event_id}/seats | Public |
+
+Read the [seat API guide](docs/events.md#seat-inventory). With the local
+stack running and migrated, run `uv run --locked python scripts/check_inventory.py`
+to create a synthetic show, submit competing edits and verify the stored
+rows. The script removes its test data on exit.
 
 ## Accounts
 
@@ -180,6 +188,7 @@ uv run --locked alembic check
 Revision `0001_inventory` creates users, events and assigned seats.
 Revision `0002_reservations` adds reservation history and a partial unique index.
 Revision `0003_access_sessions` adds expiring access sessions.
+Revision `0004_seat_version` versions edits and protects active reservations.
 Read the [schema notes](docs/schema.md) before changing these tables.
 Apply migrations before running integration tests, including on a fresh volume.
 
@@ -218,9 +227,11 @@ isolated test database. A hard stop can leave synthetic rows behind.
 uv run --locked pytest tests/integration/test_seat_race.py -v
 ```
 
-The second insert waits on the first. PostgreSQL rejects it if the first
+In the competing hold cases, the second insert waits on the first. PostgreSQL rejects it if the first
 writer commits, and accepts it if the first rolls back. A separate session
-checks the committed owner. This tests the index, with no HTTP traffic.
+checks the committed owner. Two other cases race a hold against disabling
+the seat and verify the database constraint in both orders. These tests use
+separate SQL connections and no HTTP traffic.
 See [the transaction sequence](docs/schema.md#two-writers).
 
 ## Code quality
@@ -270,7 +281,7 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Persistent reservation records
 - [x] Authentication and role-based access
 - [x] Event creation and browsing
-- [ ] Seat inventory and availability
+- [x] Seat inventory and availability
 - [ ] Transactional reservation engine
 - [ ] Reservation expiration and recovery
 - [ ] Idempotent request processing

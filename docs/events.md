@@ -43,3 +43,75 @@ expiry when authorizing the operation. The public reads do not lock seats.
 
 Run `uv run --locked pytest tests/integration/test_events.py tests/unit/test_events.py -q`
 after migration. Integration tests use synthetic rows on a local database.
+
+## Seat inventory
+
+Run `uv run --locked alembic upgrade head` before using the seat endpoints.
+These routes use the default /api/v1 prefix. Replace the two ID placeholders
+with the actual UUIDs from the event and seat responses.
+
+### Add assigned seats
+
+Send `POST /api/v1/admin/events/{event_id}/seats` as an administrator.
+
+```json
+{"labels": ["A-01", "A-02", "A-03"]}
+```
+
+A request accepts 1 to 500 distinct uppercase labels. Each label can contain
+letters, numbers and separating hyphens, up to 32 characters. Duplicate or
+invalid inputs return 422. A new seat is enabled at version 1.
+
+The service sorts labels consistently to reduce lock order conflicts. A single
+INSERT skips conflicts on the event and label constraint and returns new rows.
+If the returned count is short, the service raises an error before commit.
+This rolls back every insertion from that request. HTTP 409 with
+seat_label_conflict means none of the batch was added.
+
+### Read the seat map
+
+`GET /api/v1/events/{event_id}/seats?limit=50` returns items and next_after.
+Pass a non-null next_after as the next after parameter. The maximum page size
+is 200. Labels use database text ordering. Zero-pad numbers for consistent
+display. An unknown concert returns 404. Seat operations return 409 once the
+concert has started, evaluated at the event check.
+
+A seat page uses one event check and one bounded join against active claims.
+The query count does not grow with the number of rows in the page. The public
+response omits the reservation owner and reservation ID. The map is a snapshot.
+It provides no guarantee that a later hold will succeed.
+
+- AVAILABLE means enabled without an active reservation.
+- DISABLED means the administrator closed the seat.
+- HELD and CONFIRMED reflect the active reservation.
+- An overdue hold still blocks until a transaction marks it EXPIRED.
+  Automatic expiration and reservation endpoints are separate work.
+
+### Enable or disable a seat
+
+Send `PATCH /api/v1/admin/events/{event_id}/seats/{seat_id}` with the
+current version from the seat map.
+
+```json
+{"is_enabled": false, "expected_version": 1}
+```
+
+The first matching update returns 200 and version 2. Another writer using
+version 1 receives 409 stale_version. Fetch the current row and reconsider
+the intended change before retrying. A seat from a different event gets 404.
+An attempt to disable an active claim returns 409 seat_in_use and leaves
+both the seat and its version unchanged. See the [database rule](schema.md#enabled-seats-in-revision-0004_seat_version).
+
+### Reproduce the checks
+
+```bash
+uv run --locked pytest -m concurrency -v
+uv run --locked python scripts/check_inventory.py
+```
+
+The second command expects a local Compose API on port 8010. Supply
+`--port` if changed. It creates a unique local user and concert, promotes
+only the synthetic user, and checks the original data after a rejected batch.
+It submits two version-1 PATCH requests, checks for one 200 and one 409,
+then verifies the final rows over HTTP and through a new database session.
+A finally block removes the synthetic data. A hard stop may leave test rows.

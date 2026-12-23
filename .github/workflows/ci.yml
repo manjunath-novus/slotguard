@@ -85,6 +85,9 @@ jobs:
       - name: Check login, role changes and logout over HTTP
         run: uv run --locked python scripts/check_auth.py
 
+      - name: Check atomic seat batches and competing edits over HTTP
+        run: uv run --locked python scripts/check_inventory.py
+
       - name: Run tests with coverage
         run: |
           uv run --locked pytest \

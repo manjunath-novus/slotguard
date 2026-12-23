@@ -63,6 +63,8 @@ class Seat(Base):
     __tablename__ = "seats"
     __table_args__ = (
         UniqueConstraint("event_id", "label", name="uq_seats_event_label"),
+        UniqueConstraint("id", "is_enabled", name="uq_seats_id_enabled"),
+        CheckConstraint("version > 0", name="ck_seats_version"),
         CheckConstraint("label ~ '^[A-Z0-9]+(-[A-Z0-9]+)*$'", name="ck_seats_label"),
     )
 
@@ -74,3 +76,4 @@ class Seat(Base):
     )
     label: Mapped[str] = mapped_column(String(32))
     is_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    version: Mapped[int] = mapped_column(server_default=text("1"))
