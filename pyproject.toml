@@ -107,6 +107,8 @@ init_typed = true
 warn_required_dynamic_aliases = true
 
 [tool.coverage.run]
+# Track SQLAlchemy async greenlet switches as well as thread workers.
+concurrency = ["greenlet", "thread"]
 source = ["slotguard"]
 branch = true
 relative_files = true

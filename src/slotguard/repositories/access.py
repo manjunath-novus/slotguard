@@ -1,6 +1,7 @@
 """Read current roles and evaluate expiry on the database clock."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -69,3 +70,18 @@ async def lock_role(db: AsyncSession, digest: bytes) -> str | None:
         .with_for_update(read=True)
     )
     return await db.scalar(statement)
+
+
+async def lock_session(db: AsyncSession, digest: bytes) -> tuple[UUID, datetime] | None:
+    """Prevent a concurrent logout from committing during a reservation write."""
+    row = (
+        await db.execute(
+            select(AccessSession.user_id, AccessSession.expires_at)
+            .where(
+                AccessSession.token_digest == digest,
+                AccessSession.expires_at > func.clock_timestamp(),
+            )
+            .with_for_update(read=True)
+        )
+    ).one_or_none()
+    return None if row is None else (row.user_id, row.expires_at)

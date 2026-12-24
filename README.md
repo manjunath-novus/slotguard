@@ -19,7 +19,8 @@ Under active development.
 FastAPI now checks PostgreSQL and Redis readiness and provides
 request-scoped database sessions. PostgreSQL enforces one active claim per
 concert seat. Administrators manage events and seats. Visitors can browse
-the public seat map. Booking endpoints and automated expiry are still planned.
+the public seat map. Customers can [hold a seat and inspect their own
+reservation](docs/holds.md). A new attempt can reclaim an overdue hold.
 
 ## Engineering objectives
 
@@ -140,6 +141,8 @@ look up one event. See [examples and cursor pagination](docs/events.md).
 | POST | /api/v1/admin/events/{event_id}/seats | Admin |
 | PATCH | /api/v1/admin/events/{event_id}/seats/{seat_id} | Admin |
 | GET | /api/v1/events/{event_id}/seats | Public |
+| POST | /api/v1/reservations | Signed in |
+| GET | /api/v1/reservations/{reservation_id} | Owner |
 
 Read the [seat API guide](docs/events.md#seat-inventory). With the local
 stack running and migrated, run `uv run --locked python scripts/check_inventory.py`
@@ -282,7 +285,8 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Authentication and role-based access
 - [x] Event creation and browsing
 - [x] Seat inventory and availability
-- [ ] Transactional reservation engine
+- [x] Transactional seat holds and owner lookup
+- [ ] Confirmation and cancellation
 - [ ] Reservation expiration and recovery
 - [ ] Idempotent request processing
 - [ ] Redis caching and rate limiting
