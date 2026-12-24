@@ -131,7 +131,7 @@ sequenceDiagram
 A fresh observer session must find exactly one HELD row and the expected
 user ID. The test waits for a real blocking relationship and has a timeout.
 It exercises two SQL transactions on separate connections. It does not
-measure throughput or prove the future 100-client HTTP scenario.
+measure throughput or prove the [100-client HTTP scenario](hold-race.md).
 
 The [hold service](holds.md) locks the seat row, checks sale eligibility and
 expires an overdue hold before attempting a replacement. Only a conflict
