@@ -11,6 +11,7 @@ from slotguard.api.admin import router as admin_router
 from slotguard.api.auth import router as auth_router
 from slotguard.api.events import router as events_router
 from slotguard.api.health import router as health_router
+from slotguard.api.reservations import router as reservations_router
 from slotguard.api.seats import router as seats_router
 from slotguard.core.config import Settings, get_settings
 from slotguard.core.errors import install_handlers
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.resources = resources
                 app.state.passwords = Passwords()
                 app.state.session_ttl_seconds = settings.session_ttl_seconds
+                app.state.hold_ttl_seconds = settings.hold_ttl_seconds
                 yield
         finally:
             logger.info("Shutting down %s", app.title)
@@ -66,5 +68,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_router, prefix=settings.api_v1_prefix)
     app.include_router(events_router, prefix=settings.api_v1_prefix)
     app.include_router(seats_router, prefix=settings.api_v1_prefix)
+    app.include_router(reservations_router, prefix=settings.api_v1_prefix)
 
     return app

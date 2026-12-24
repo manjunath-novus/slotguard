@@ -133,9 +133,9 @@ user ID. The test waits for a real blocking relationship and has a timeout.
 It exercises two SQL transactions on separate connections. It does not
 measure throughput or prove the future 100-client HTTP scenario.
 
-The service must still lock the seat row, check sale eligibility and
-ownership, and expire stale holds before attempting a replacement.
-Only the conflict on this specific index should map to a seat conflict.
+The [hold service](holds.md) locks the seat row, checks sale eligibility and
+expires an overdue hold before attempting a replacement. Only a conflict
+on this specific index maps to seat_taken.
 Alembic comparison does not validate trigger logic. Run the lifecycle tests
 after editing migration SQL.
 

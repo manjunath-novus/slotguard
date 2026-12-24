@@ -85,7 +85,7 @@ It provides no guarantee that a later hold will succeed.
 - DISABLED means the administrator closed the seat.
 - HELD and CONFIRMED reflect the active reservation.
 - An overdue hold still blocks until a transaction marks it EXPIRED.
-  Automatic expiration and reservation endpoints are separate work.
+  A [new hold attempt](holds.md) can reclaim it. Reads do not expire holds.
 
 ### Enable or disable a seat
 
