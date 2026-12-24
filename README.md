@@ -22,6 +22,14 @@ concert seat. Administrators manage events and seats. Visitors can browse
 the public seat map. Customers can [hold a seat and inspect their own
 reservation](docs/holds.md). A new attempt can reclaim an overdue hold.
 
+## Race 100 customers for one seat
+
+With the local API running and migrations applied, run
+`uv run --locked python scripts/race_holds.py`. Expect one 201, 99 conflicts
+and one unexpired hold. A separate PostgreSQL query checks the winning
+account, reservation and seat. See [the race guide](docs/hold-race.md) for
+ten seats, two workers, a Redis outage and measured local results.
+
 ## Engineering objectives
 
 - Prevent double booking under concurrent demand.
@@ -290,7 +298,7 @@ branch conventions, testing standards and pull request guidelines.
 - [ ] Reservation expiration and recovery
 - [ ] Idempotent request processing
 - [ ] Redis caching and rate limiting
-- [ ] Concurrent correctness verification
+- [x] Concurrent hold verification over HTTP
 - [ ] Performance benchmarks
 
 ## License

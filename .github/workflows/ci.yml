@@ -88,6 +88,11 @@ jobs:
       - name: Check atomic seat batches and competing edits over HTTP
         run: uv run --locked python scripts/check_inventory.py
 
+      - name: Verify single-seat and ten-seat contention over HTTP
+        run: |
+          uv run --locked python scripts/race_holds.py
+          uv run --locked python scripts/race_holds.py --seats 10
+
       - name: Run tests with coverage
         run: |
           uv run --locked pytest \
