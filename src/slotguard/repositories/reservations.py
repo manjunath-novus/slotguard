@@ -68,3 +68,47 @@ async def owned(
             Reservation.id == reservation_id, Reservation.user_id == user_id
         )
     )
+
+
+async def lock_owned(
+    db: AsyncSession, reservation_id: UUID, owner: UUID
+) -> Reservation | None:
+    """Match the hold path's seat-before-reservation lock order.
+
+    Filter by owner before locking. Re-read the reservation in a second
+    statement, after any wait on the seat, under READ COMMITTED.
+    """
+    seat_id = await db.scalar(
+        select(Seat.id)
+        .join(Reservation, Reservation.seat_id == Seat.id)
+        .where(Reservation.id == reservation_id, Reservation.user_id == owner)
+        .with_for_update(of=Seat)
+    )
+    if seat_id is None:
+        return None
+    return await db.scalar(
+        select(Reservation)
+        .where(
+            Reservation.id == reservation_id,
+            Reservation.user_id == owner,
+            Reservation.seat_id == seat_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def finish(db: AsyncSession, row: Reservation, status: str) -> Reservation:
+    """Fetch the timestamp set by guard_reservation_transition via RETURNING."""
+    statement = (
+        update(Reservation)
+        .where(
+            Reservation.id == row.id,
+            Reservation.user_id == row.user_id,
+            Reservation.status == "HELD",
+        )
+        .values(status=status)
+        .returning(Reservation)
+        .execution_options(populate_existing=True, synchronize_session=False)
+    )
+    return (await db.scalars(statement)).one()

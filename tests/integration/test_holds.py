@@ -16,17 +16,6 @@ from .catalog_helpers import Catalog
 pytestmark = [pytest.mark.integration, pytest.mark.services]
 
 
-@pytest.fixture
-async def target(catalog: Catalog) -> dict[str, str]:
-    event = await catalog.create()
-    response = await catalog.case.client.post(
-        f"admin/events/{event}/seats", headers=catalog.headers, json={"labels": ["A"]}
-    )
-    assert response.status_code == 201
-    await catalog.role("USER")
-    return {"event_id": event, "seat_id": response.json()["items"][0]["id"]}
-
-
 async def test_hold_is_visible_after_commit(
     catalog: Catalog, target: dict[str, str]
 ) -> None:

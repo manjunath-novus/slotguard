@@ -79,9 +79,9 @@ decides a winner. No automatic client retries are implemented.
 ## Limits and tests
 
 Reads report persisted state. A quiet seat can show HELD past its deadline
-until a new attempt marks it EXPIRED. A background worker, confirmation,
-cancellation and response replay by idempotency key are separate work.
-If a connection fails after commit, a repeat POST may return 409.
+until a new attempt or an [owner command](resolution.md) marks it EXPIRED.
+Background cleanup and response replay by idempotency key are separate work.
+If a connection fails after commit, repeating hold creation may return 409.
 Do not assume a failed network response means no row was committed.
 
 Run against the local migrated development database.

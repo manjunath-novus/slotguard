@@ -1,22 +1,26 @@
 """Serialize competing holds per seat, without locking an entire concert."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from slotguard.core.errors import AppError
+from slotguard.db.reservations import Reservation
 from slotguard.repositories import access, reservations
 from slotguard.schemas.reservations import HoldRequest, ReservationView
 from slotguard.services.access import token_digest, unauthorized
 
 
-async def hold(
-    db: AsyncSession, token: str, data: HoldRequest, ttl: int
-) -> ReservationView:
+@asynccontextmanager
+async def _write(db: AsyncSession, token: str) -> AsyncIterator[tuple[UUID, datetime]]:
+    """Use the same session lock, timeout and rollback behavior for all writes."""
     digest = token_digest(token)
     try:
         async with db.begin():
@@ -24,35 +28,7 @@ async def hold(
             session = await access.lock_session(db, digest)
             if session is None:
                 raise unauthorized()
-            user_id, session_end = session
-            start = await reservations.lock_event(db, data.event_id)
-            if start is None:
-                raise AppError(404, "event_not_found", "Event not found.")
-            enabled = await reservations.lock_seat(db, data.event_id, data.seat_id)
-            if enabled is None:
-                raise AppError(
-                    404, "seat_not_found", "Seat not found for this concert."
-                )
-
-            # now() is fixed at transaction start. Sample the actual time after waiting.
-            now: datetime = (
-                await db.execute(text("SELECT clock_timestamp()"))
-            ).scalar_one()
-            if now >= session_end:
-                raise unauthorized()
-            if now >= start:
-                raise AppError(409, "event_started", "The concert has started.")
-            if not enabled:
-                raise AppError(409, "seat_disabled", "The seat is disabled.")
-            await reservations.expire_due(db, data.seat_id, now)
-            row = await reservations.claim(
-                db, data.seat_id, user_id, now, min(now + timedelta(seconds=ttl), start)
-            )
-            if row is None:
-                raise AppError(
-                    409, "seat_taken", "This seat is already held or confirmed."
-                )
-            return ReservationView.model_validate(row)
+            yield session
     except (DBAPIError, PoolTimeout) as exc:
         # The transaction context has rolled back. Do not mask unknown DB failures.
         if isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) not in {
@@ -62,8 +38,40 @@ async def hold(
         }:
             raise
         raise AppError(
-            503, "reservation_busy", "Contention prevented the hold. Try again later."
+            503,
+            "reservation_busy",
+            "Contention prevented the reservation change. Try again later.",
         ) from exc
+
+
+async def hold(
+    db: AsyncSession, token: str, data: HoldRequest, ttl: int
+) -> ReservationView:
+    async with _write(db, token) as (user_id, session_end):
+        start = await reservations.lock_event(db, data.event_id)
+        if start is None:
+            raise AppError(404, "event_not_found", "Event not found.")
+        enabled = await reservations.lock_seat(db, data.event_id, data.seat_id)
+        if enabled is None:
+            raise AppError(404, "seat_not_found", "Seat not found for this concert.")
+
+        # now() is fixed at transaction start. Sample the actual time after waiting.
+        now: datetime = (
+            await db.execute(text("SELECT clock_timestamp()"))
+        ).scalar_one()
+        if now >= session_end:
+            raise unauthorized()
+        if now >= start:
+            raise AppError(409, "event_started", "The concert has started.")
+        if not enabled:
+            raise AppError(409, "seat_disabled", "The seat is disabled.")
+        await reservations.expire_due(db, data.seat_id, now)
+        row = await reservations.claim(
+            db, data.seat_id, user_id, now, min(now + timedelta(seconds=ttl), start)
+        )
+        if row is None:
+            raise AppError(409, "seat_taken", "This seat is already held or confirmed.")
+        return ReservationView.model_validate(row)
 
 
 async def detail(db: AsyncSession, token: str, reservation_id: UUID) -> ReservationView:
@@ -75,3 +83,58 @@ async def detail(db: AsyncSession, token: str, reservation_id: UUID) -> Reservat
         if row is None:
             raise AppError(404, "reservation_not_found", "Reservation not found.")
         return ReservationView.model_validate(row)
+
+
+async def _finish_held(
+    db: AsyncSession,
+    row: Reservation,
+    target: Literal["CONFIRMED", "CANCELLED"],
+    now: datetime,
+) -> Reservation:
+    if now >= row.expires_at:
+        return await reservations.finish(db, row, "EXPIRED")
+    try:
+        # The deadline can pass between our time sample and the trigger.
+        # Keep the outer locks if the trigger rejects this one statement.
+        async with db.begin_nested():
+            return await reservations.finish(db, row, target)
+    except IntegrityError as exc:
+        cause = exc.orig.__cause__ if exc.orig is not None else None
+        if (
+            getattr(cause, "sqlstate", None) != "23514"
+            or getattr(cause, "message", None) != "hold deadline conflict"
+        ):
+            raise
+        return await reservations.finish(db, row, "EXPIRED")
+
+
+async def resolve(
+    db: AsyncSession,
+    token: str,
+    reservation_id: UUID,
+    target: Literal["CONFIRMED", "CANCELLED"],
+) -> ReservationView:
+    async with _write(db, token) as (owner, session_end):
+        row = await reservations.lock_owned(db, reservation_id, owner)
+        if row is None:
+            raise AppError(404, "reservation_not_found", "Reservation not found.")
+        now: datetime = (
+            await db.execute(text("SELECT clock_timestamp()"))
+        ).scalar_one()
+        if now >= session_end:
+            raise unauthorized()
+        if row.status == "HELD":
+            row = await _finish_held(db, row, target, now)
+        result = ReservationView.model_validate(row)
+
+    # Commit EXPIRED before reporting the conflict. Raising inside _write
+    # would undo expiration and leave a stale hold in the active-seat index.
+    if result.status == "EXPIRED":
+        raise AppError(409, "hold_expired", "The hold has expired.")
+    if result.status != target:
+        raise AppError(
+            409,
+            "reservation_resolved",
+            "The reservation already has a different outcome.",
+        )
+    return result

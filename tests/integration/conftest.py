@@ -10,6 +10,8 @@ from slotguard.db.session import open_resources
 
 from .auth_helpers import auth_case as auth_case
 from .catalog_helpers import catalog as catalog
+from .catalog_helpers import held as held
+from .catalog_helpers import target as target
 
 
 @pytest.fixture
