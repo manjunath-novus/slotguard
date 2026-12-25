@@ -151,6 +151,11 @@ look up one event. See [examples and cursor pagination](docs/events.md).
 | GET | /api/v1/events/{event_id}/seats | Public |
 | POST | /api/v1/reservations | Signed in |
 | GET | /api/v1/reservations/{reservation_id} | Owner |
+| POST | /api/v1/reservations/{reservation_id}/confirm | Owner |
+| POST | /api/v1/reservations/{reservation_id}/cancel | Owner |
+
+See [resolving a hold](docs/resolution.md) for the retry contract, lock order,
+deadline policy and seat availability after cancellation.
 
 Read the [seat API guide](docs/events.md#seat-inventory). With the local
 stack running and migrated, run `uv run --locked python scripts/check_inventory.py`
@@ -294,7 +299,7 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Event creation and browsing
 - [x] Seat inventory and availability
 - [x] Transactional seat holds and owner lookup
-- [ ] Confirmation and cancellation
+- [x] Confirmation and cancellation of temporary holds
 - [ ] Reservation expiration and recovery
 - [ ] Idempotent request processing
 - [ ] Redis caching and rate limiting

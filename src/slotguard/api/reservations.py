@@ -1,4 +1,4 @@
-"""Create a hold and inspect its persisted state as its owner."""
+"""Owner-scoped commands and reads for concert reservations."""
 
 from uuid import UUID
 
@@ -36,3 +36,27 @@ async def detail(
 ) -> ReservationView:
     response.headers["Cache-Control"] = "no-store"
     return await reservations.detail(db, token, reservation_id)
+
+
+@router.post(
+    "/{reservation_id}/confirm",
+    responses={409: {"model": Problem}, 503: {"model": Problem}},
+)
+async def confirm(
+    reservation_id: UUID, db: Database, token: Token, response: Response
+) -> ReservationView:
+    """Confirm an unexpired hold or return its existing confirmation."""
+    response.headers["Cache-Control"] = "no-store"
+    return await reservations.resolve(db, token, reservation_id, "CONFIRMED")
+
+
+@router.post(
+    "/{reservation_id}/cancel",
+    responses={409: {"model": Problem}, 503: {"model": Problem}},
+)
+async def cancel(
+    reservation_id: UUID, db: Database, token: Token, response: Response
+) -> ReservationView:
+    """Release an unconfirmed hold or return its existing cancellation."""
+    response.headers["Cache-Control"] = "no-store"
+    return await reservations.resolve(db, token, reservation_id, "CANCELLED")
