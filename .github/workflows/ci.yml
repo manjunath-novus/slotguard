@@ -93,6 +93,9 @@ jobs:
           uv run --locked python scripts/race_holds.py
           uv run --locked python scripts/race_holds.py --seats 10
 
+      - name: Check concurrent confirmation, cancellation and duplicate commands
+        run: uv run --locked python scripts/race_resolution.py
+
       - name: Run tests with coverage
         run: |
           uv run --locked pytest \
