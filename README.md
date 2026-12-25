@@ -30,6 +30,13 @@ and one unexpired hold. A separate PostgreSQL query checks the winning
 account, reservation and seat. See [the race guide](docs/hold-race.md) for
 ten seats, two workers, a Redis outage and measured local results.
 
+## Race confirmation against cancellation
+
+Run `uv run --locked python scripts/race_resolution.py` on the same local
+stack. It verifies opposite commands, duplicate requests, the final owner
+and timestamp in PostgreSQL, and whether the seat can be held again.
+See [the resolution race guide](docs/resolution.md#reproduce-the-races).
+
 ## Engineering objectives
 
 - Prevent double booking under concurrent demand.

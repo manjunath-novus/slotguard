@@ -71,3 +71,87 @@ uv run --locked pytest tests/integration/test_resolution.py -v
 Review the stored outcome through a fresh session. Tests cover retries,
 opposite actions, revoked sessions after logout, access by an unrelated
 administrator, forced rollback and the deadline crossing inside PostgreSQL.
+
+## Reproduce the races
+
+With the local services healthy and migrations applied, keep the default
+300-second TTL. Use --port to override API port 8010.
+
+```powershell
+uv run --locked pytest tests/integration/test_resolution_race.py -v
+uv run --locked python scripts/race_resolution.py
+```
+
+The script registers and logs in a synthetic customer, creates one concert
+with three seats and places holds through HTTP. It releases the following
+commands from a barrier, one group per seat.
+
+| Concurrent commands on one ID | Expected HTTP results | Committed state |
+|---|---|---|
+| Confirm and cancel | One 200, one 409 reservation_resolved | One winner, either state |
+| Ten confirmations | Ten matching 200 responses | One CONFIRMED row |
+| Ten cancellations | Ten matching 200 responses | One CANCELLED row |
+
+A fresh PostgreSQL session verifies the only row, its ID, owner and resolution
+timestamp. The check reads the owner view and public seat map, then asks for
+another hold. It expects 409 seat_taken after confirmation or 201 with a new
+ID after cancellation. The script deletes only its synthetic fixtures on
+exit. A forced kill can interrupt cleanup. Inspect the printed event UUID
+before investigating any leftovers.
+
+### Why test both orders separately?
+
+A barrier does not force a particular winner. The integration tests pause
+one writer after it has updated the row. They observe a real wait with
+pg_blocking_pids before allowing commit or injecting a rollback. They repeat
+this for each first command. Commit preserves the first result. Rollback
+allows the waiting writer to win. Another test holds the seat lock across a
+real deadline and verifies that the waiter commits EXPIRED.
+
+```mermaid
+sequenceDiagram
+    participant A as Confirm
+    participant P as PostgreSQL
+    participant B as Cancel
+    A->>P: Lock seat and reservation
+    A->>P: Update HELD to CONFIRMED
+    B->>P: Request same seat lock
+    Note over P,B: Wait for the first transaction
+    alt Confirm commits
+        P-->>A: 200 CONFIRMED
+        P-->>B: 409 reservation_resolved
+    else Confirm rolls back before deadline
+        B->>P: Lock and cancel the hold
+        P-->>B: 200 CANCELLED
+    end
+```
+
+### Optional local Redis outage
+
+Use a disposable development stack. Redis is ephemeral. This exercise
+stops only the local project's Redis service and restarts it on exit.
+
+```powershell
+docker compose stop redis
+if ($LASTEXITCODE -ne 0) { throw "Redis stop failed" }
+try {
+    uv run --locked python scripts/race_resolution.py --expect-degraded
+    if ($LASTEXITCODE -ne 0) { throw "Degraded race failed" }
+} finally {
+    docker compose up -d --wait redis
+}
+Invoke-RestMethod http://127.0.0.1:8010/health/ready
+```
+
+For a two-worker comparison, leave PostgreSQL and Redis running. Start
+a second API on a free loopback port in one terminal and run the script
+from another. End the temporary API with Ctrl+C.
+
+```powershell
+uv run --locked uvicorn slotguard.main:create_app --factory --workers 2 --host 127.0.0.1 --port 8011
+# Second terminal
+uv run --locked python scripts/race_resolution.py --port 8011
+```
+
+CI runs the healthy API scenario. These checks exercise correctness under
+contention. They do not establish sustained throughput.
