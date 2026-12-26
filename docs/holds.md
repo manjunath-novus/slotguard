@@ -81,7 +81,7 @@ retry safely when it supplies the same idempotency key.
 ## Limits and tests
 
 Reads report persisted state. A seat may show HELD past its deadline while
-background cleanup is delayed. A new attempt or an
+the [cleanup worker](expiry-worker.md) is delayed. A new attempt or an
 [owner command](resolution.md) can also mark it EXPIRED.
 If a connection fails after commit, retry with the same idempotency key to
 recover the original 201 response. Without a key, repeating hold creation may

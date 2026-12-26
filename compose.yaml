@@ -57,5 +57,20 @@ services:
       timeout: 3s
       retries: 12
 
+  expiry:
+    profiles: ["maintenance"]
+    build: .
+    command: ["python", "scripts/expire_holds.py"]
+    restart: "on-failure:5"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SLOTGUARD_DB_HOST: postgres
+      SLOTGUARD_DB_PORT: "5432"
+      SLOTGUARD_DB_PASSWORD: ${SLOTGUARD_DB_PASSWORD:?Run scripts/init_env.py}
+      SLOTGUARD_EXPIRATION_BATCH_SIZE: ${SLOTGUARD_EXPIRATION_BATCH_SIZE:-100}
+      SLOTGUARD_EXPIRATION_POLL_SECONDS: ${SLOTGUARD_EXPIRATION_POLL_SECONDS:-1}
+
 volumes:
   pgdata:

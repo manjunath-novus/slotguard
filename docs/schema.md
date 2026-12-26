@@ -112,7 +112,7 @@ deletion. In this version cancellation applies to unconfirmed holds only.
 Refunds or reversals of confirmed bookings would need a separate policy.
 
 The passage of time cannot remove an index entry. An overdue HELD row
-still blocks a new claim until the service explicitly marks it
+still blocks a new claim until the service or worker explicitly marks it
 EXPIRED. The partial (expires_at, id) index supports due-hold scans. The
 other indexes support owner and seat history, including closed rows.
 
@@ -121,8 +121,8 @@ other indexes support owner and seat history, including closed rows.
 The composite primary key `(user_id, operation, key)` scopes a command key
 to its owner and operation. A SHA-256 request hash rejects changed payloads.
 The JSONB response is committed with the hold, so duplicate requests replay
-the original reservation ID and timestamps. Expiry timestamps support later
-retention cleanup.
+the original reservation ID and timestamps. The expiry worker deletes rows
+after their configured retention period.
 
 ## Two writers
 
