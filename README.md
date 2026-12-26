@@ -39,6 +39,16 @@ stack. It verifies opposite commands, duplicate requests, the final owner
 and timestamp in PostgreSQL, and whether the seat can be held again.
 See [the resolution race guide](docs/resolution.md#reproduce-the-races).
 
+## Release overdue holds
+
+After `uv run --locked alembic upgrade head`, start automatic cleanup with
+`docker compose --profile maintenance up -d --build expiry`. The worker
+uses PostgreSQL and runs independently of API traffic. Stop it with
+`docker compose --profile maintenance stop expiry` before running tests
+that seed overdue holds.
+See [the worker guide](docs/expiry-worker.md) for the crash recovery demo,
+one-shot mode and retry record retention.
+
 ## Engineering objectives
 
 - Prevent double booking under concurrent demand.
@@ -46,6 +56,7 @@ See [the resolution race guide](docs/resolution.md#reproduce-the-races).
 - Support temporary holds and automatic expiration.
 - Handle duplicate requests safely.
 - Replay successful hold creation using an idempotency key.
+- Recover expired holds through a restart-safe PostgreSQL worker.
 - Preserve booking correctness during Redis outages.
 - Provide reproducible concurrency and performance experiments.
 
@@ -313,8 +324,8 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Seat inventory and availability
 - [x] Transactional seat holds and owner lookup
 - [x] Confirmation and cancellation of temporary holds
-- [ ] Reservation expiration and recovery
-- [ ] Idempotent request processing
+- [x] Reservation expiration and worker restart recovery
+- [x] Idempotent hold creation with response replay
 - [ ] Redis caching and rate limiting
 - [x] Concurrent hold verification over HTTP
 - [ ] Performance benchmarks

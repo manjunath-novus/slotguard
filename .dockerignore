@@ -5,6 +5,9 @@
 !LICENSE
 !src/
 !src/**
+!scripts/
+scripts/*
+!scripts/expire_holds.py
 **/__pycache__/
 **/*.pyc
 **/.env*

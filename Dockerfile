@@ -13,6 +13,7 @@ WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN useradd --uid 10001 --create-home slotguard
 COPY --from=build /app/.venv/ /app/.venv/
+COPY scripts/expire_holds.py ./scripts/expire_holds.py
 USER 10001
 EXPOSE 8000
 CMD ["uvicorn", "slotguard.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

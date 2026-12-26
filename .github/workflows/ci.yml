@@ -82,6 +82,11 @@ jobs:
           uv run --locked alembic upgrade head
           uv run --locked alembic check
 
+      - name: Smoke-test the one-shot expiry worker
+        run: |
+          docker compose --profile maintenance config --quiet
+          docker compose --profile maintenance run --rm --build --no-deps expiry python scripts/expire_holds.py --once
+
       - name: Check login, role changes and logout over HTTP
         run: uv run --locked python scripts/check_auth.py
 
