@@ -30,8 +30,8 @@ A lock timeout, deadlock, serialization failure or pool timeout returns
 
 Repeated identical commands read the terminal row without issuing a second
 update. Its resolved_at stays unchanged even after the old deadline. This
-is state-based retry safety for a known reservation ID. It does not replay
-hold creation or implement an Idempotency-Key store.
+is state-based retry safety for a known reservation ID. Hold creation uses
+a separate [idempotency key](holds.md#idempotent-hold-retries).
 
 ## Transaction design
 

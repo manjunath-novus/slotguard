@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     probe_timeout: float = Field(default=2.0, gt=0, le=10)
     session_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
     hold_ttl_seconds: int = Field(default=300, ge=1, le=3600)
+    idempotency_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
+    expiration_batch_size: int = Field(default=100, ge=1, le=1000)
+    expiration_poll_seconds: float = Field(default=1.0, gt=0, le=60)
 
     log_level: Literal[
         "DEBUG",

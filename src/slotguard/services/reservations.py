@@ -1,5 +1,6 @@
 """Serialize competing holds per seat, without locking an entire concert."""
 
+import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -45,9 +46,49 @@ async def _write(db: AsyncSession, token: str) -> AsyncIterator[tuple[UUID, date
 
 
 async def hold(
-    db: AsyncSession, token: str, data: HoldRequest, ttl: int
-) -> ReservationView:
+    db: AsyncSession,
+    token: str,
+    data: HoldRequest,
+    ttl: int,
+    idempotency_key: str | None = None,
+    idempotency_ttl: int = 86400,
+) -> tuple[ReservationView, bool]:
     async with _write(db, token) as (user_id, session_end):
+        idempotency_record = None
+        if idempotency_key is not None:
+            digest = hashlib.sha256(data.model_dump_json().encode("utf-8")).digest()
+            idempotency_record, created = await reservations.begin_idempotency(
+                db,
+                user_id,
+                "reservation.hold",
+                idempotency_key,
+                digest,
+                idempotency_ttl,
+            )
+            if not created:
+                # A duplicate can wait for the first writer past session expiry.
+                checked_at: datetime = (
+                    await db.execute(text("SELECT clock_timestamp()"))
+                ).scalar_one()
+                if checked_at >= session_end:
+                    raise unauthorized()
+                if idempotency_record.request_hash != digest:
+                    raise AppError(
+                        409,
+                        "idempotency_key_reused",
+                        "This idempotency key was already used for a different request.",
+                    )
+                if idempotency_record.response_body is None:
+                    raise AppError(
+                        503,
+                        "idempotency_incomplete",
+                        "The prior request result is not available. Retry shortly.",
+                    )
+                result = ReservationView.model_validate(
+                    idempotency_record.response_body
+                )
+                return result, True
+
         start = await reservations.lock_event(db, data.event_id)
         if start is None:
             raise AppError(404, "event_not_found", "Event not found.")
@@ -71,7 +112,12 @@ async def hold(
         )
         if row is None:
             raise AppError(409, "seat_taken", "This seat is already held or confirmed.")
-        return ReservationView.model_validate(row)
+        result = ReservationView.model_validate(row)
+        if idempotency_record is not None:
+            await reservations.complete_idempotency(
+                db, idempotency_record, result.model_dump(mode="json")
+            )
+    return result, False
 
 
 async def detail(db: AsyncSession, token: str, reservation_id: UUID) -> ReservationView:

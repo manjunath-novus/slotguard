@@ -10,9 +10,19 @@ erDiagram
     SEATS ||--o{ RESERVATIONS : records
     USERS ||--o{ RESERVATIONS : owns
     USERS ||--o{ ACCESS_SESSIONS : authenticates
+    USERS ||--o{ IDEMPOTENCY_KEYS : scopes
     ACCESS_SESSIONS {
         bytea token_digest PK
         uuid user_id FK
+        timestamptz created_at
+        timestamptz expires_at
+    }
+    IDEMPOTENCY_KEYS {
+        uuid user_id PK, FK
+        varchar operation PK
+        varchar key PK
+        bytea request_hash
+        jsonb response_body
         timestamptz created_at
         timestamptz expires_at
     }
@@ -102,9 +112,17 @@ deletion. In this version cancellation applies to unconfirmed holds only.
 Refunds or reversals of confirmed bookings would need a separate policy.
 
 The passage of time cannot remove an index entry. An overdue HELD row
-still blocks a new claim until the service or worker explicitly marks it
+still blocks a new claim until the service explicitly marks it
 EXPIRED. The partial (expires_at, id) index supports due-hold scans. The
 other indexes support owner and seat history, including closed rows.
+
+## Idempotency records in revision 0005_idempotency_keys
+
+The composite primary key `(user_id, operation, key)` scopes a command key
+to its owner and operation. A SHA-256 request hash rejects changed payloads.
+The JSONB response is committed with the hold, so duplicate requests replay
+the original reservation ID and timestamps. Expiry timestamps support later
+retention cleanup.
 
 ## Two writers
 

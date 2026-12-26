@@ -148,13 +148,14 @@ async def test_deadline_capped_at_show(
     from slotguard.services.reservations import hold
 
     async with catalog.case.sessions() as db:
-        view = await hold(
+        view, replayed = await hold(
             db,
             catalog.headers["Authorization"].split()[1],
             HoldRequest.model_validate(target),
             300,
         )
         assert view.expires_at == start
+        assert not replayed
 
 
 @pytest.mark.parametrize("fail", [False, True], ids=["reclaim", "rollback"])

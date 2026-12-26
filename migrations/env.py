@@ -7,7 +7,7 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from slotguard.core.config import get_settings
-from slotguard.db import access, inventory, reservations  # noqa: F401
+from slotguard.db import access, idempotency, inventory, reservations  # noqa: F401
 from slotguard.db.base import Base
 from slotguard.db.session import database_url
 

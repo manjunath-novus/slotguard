@@ -20,7 +20,7 @@ A successful request returns 201 with id, seat_id, status HELD, held_at,
 expires_at and a null resolved_at. Both timestamps include an offset.
 SLOTGUARD_HOLD_TTL_SECONDS accepts 1 through 3600 and defaults to 300.
 The deadline cannot exceed the concert start. Restart the API after
-changing this value. No schema change is needed after 0004_seat_version.
+changing this value. Apply migration 0005_idempotency_keys before using keys.
 
 GET /api/v1/reservations/{reservation_id} returns 200 and the stored
 reservation for its owner. Both routes send Cache-Control: no-store.
@@ -32,6 +32,7 @@ reservation for its owner. Both routes send Cache-Control: no-store.
 | 404 | reservation_not_found | Missing reservation or another user's reservation |
 | 409 | seat_disabled, event_started | Inventory closed |
 | 409 | seat_taken | Active claim exists, even for the same account |
+| 409 | idempotency_key_reused | Key was previously used with a different payload |
 | 422 | invalid_request | Invalid IDs or extra fields, including owner or deadline |
 | 503 | reservation_busy | Pool timeout, lock timeout, deadlock or serialization failure on write |
 
@@ -74,22 +75,60 @@ sequenceDiagram
 The two-second lock timeout applies per lock acquisition. Contention can
 return 503 instead of a false seat conflict. The existing pool has a
 three-second checkout timeout. Neither Redis nor an in-memory lock
-decides a winner. No automatic client retries are implemented.
+decides a winner. The API does not retry requests automatically; a client may
+retry safely when it supplies the same idempotency key.
 
 ## Limits and tests
 
-Reads report persisted state. A quiet seat can show HELD past its deadline
-until a new attempt or an [owner command](resolution.md) marks it EXPIRED.
-Background cleanup and response replay by idempotency key are separate work.
-If a connection fails after commit, repeating hold creation may return 409.
-Do not assume a failed network response means no row was committed.
+Reads report persisted state. A seat may show HELD past its deadline while
+background cleanup is delayed. A new attempt or an
+[owner command](resolution.md) can also mark it EXPIRED.
+If a connection fails after commit, retry with the same idempotency key to
+recover the original 201 response. Without a key, repeating hold creation may
+return 409. Do not assume a failed network response means no row was committed.
+
+## Idempotent hold retries
+
+Send `Idempotency-Key` with `POST /api/v1/reservations`. The key is scoped to
+the authenticated user and operation and accepts 1 to 128 characters. The
+default retention is 24 hours; configure it with
+`SLOTGUARD_IDEMPOTENCY_TTL_SECONDS` (60 seconds through 7 days).
+
+The first successful request stores the JSON response in PostgreSQL in the
+same transaction as the reservation. Repeating the same key and request body
+returns the original 201 response, including the same reservation ID and
+timestamps, and adds `Idempotency-Replayed: true`. Reusing a key with a
+different event or seat returns 409 `idempotency_key_reused`. A request that
+fails before commit rolls back its key claim, so the client can retry it.
+
+```http
+POST /api/v1/reservations
+Authorization: Bearer <token>
+Idempotency-Key: checkout-3c521423-4f38-4f89-a7d0-00ac7044a816
+Content-Type: application/json
+
+{"event_id":"...","seat_id":"..."}
+```
+
+Omitting the header retains one-shot hold behavior. Redis does not participate
+in idempotency correctness.
+
+A replay returns the original HELD snapshot even after cancellation,
+confirmation or expiry. GET the reservation for its current state. A replay
+does not extend the hold. Use a new key for each new booking attempt.
+Once retention ends, a request with the old key may create a new hold.
+A 503 reservation_busy can occur during a lock wait. Retry the same key
+and payload with backoff while the key is still valid.
 
 Run against the local migrated development database.
 
 ```powershell
-uv run --locked pytest tests/unit/test_holds.py tests/integration/test_holds.py -v
+uv run --locked pytest tests/unit/test_holds.py tests/integration/test_holds.py tests/integration/test_idempotency.py -v
 ```
 
 The tests query committed rows from separate sessions, inject a failure
 after inserting a replacement, verify owner isolation and force a real
 lock timeout. A 503 is followed by a successful retry after lock release.
+
+Idempotency tests cover exact response replay, changed payload rejection,
+rollback of failed key claims and simultaneous duplicate requests.

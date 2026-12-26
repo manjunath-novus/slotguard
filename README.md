@@ -20,7 +20,9 @@ FastAPI now checks PostgreSQL and Redis readiness and provides
 request-scoped database sessions. PostgreSQL enforces one active claim per
 concert seat. Administrators manage events and seats. Visitors can browse
 the public seat map. Customers can [hold a seat and inspect their own
-reservation](docs/holds.md). A new attempt can reclaim an overdue hold.
+reservation](docs/holds.md). Hold creation supports PostgreSQL-backed
+idempotency keys for safe client retries. A new attempt can reclaim an overdue
+hold.
 
 ## Race 100 customers for one seat
 
@@ -43,6 +45,7 @@ See [the resolution race guide](docs/resolution.md#reproduce-the-races).
 - Enforce reservation correctness through PostgreSQL.
 - Support temporary holds and automatic expiration.
 - Handle duplicate requests safely.
+- Replay successful hold creation using an idempotency key.
 - Preserve booking correctness during Redis outages.
 - Provide reproducible concurrency and performance experiments.
 
@@ -163,6 +166,8 @@ look up one event. See [examples and cursor pagination](docs/events.md).
 
 See [resolving a hold](docs/resolution.md) for the retry contract, lock order,
 deadline policy and seat availability after cancellation.
+Use the optional [Idempotency-Key header](docs/holds.md#idempotent-hold-retries)
+to recover the original response when a hold request times out.
 
 Read the [seat API guide](docs/events.md#seat-inventory). With the local
 stack running and migrated, run `uv run --locked python scripts/check_inventory.py`
@@ -212,6 +217,7 @@ Revision `0001_inventory` creates users, events and assigned seats.
 Revision `0002_reservations` adds reservation history and a partial unique index.
 Revision `0003_access_sessions` adds expiring access sessions.
 Revision `0004_seat_version` versions edits and protects active reservations.
+Revision `0005_idempotency_keys` stores successful hold responses for replay.
 Read the [schema notes](docs/schema.md) before changing these tables.
 Apply migrations before running integration tests, including on a fresh volume.
 
