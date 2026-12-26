@@ -1,8 +1,9 @@
 """Owner-scoped commands and reads for concert reservations."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Header, Request, Response
 
 from slotguard.api.dependencies import Database, Token
 from slotguard.core.errors import Problem
@@ -24,10 +25,27 @@ router = APIRouter(
     "", status_code=201, responses={409: {"model": Problem}, 503: {"model": Problem}}
 )
 async def hold(
-    data: HoldRequest, db: Database, token: Token, request: Request, response: Response
+    data: HoldRequest,
+    db: Database,
+    token: Token,
+    request: Request,
+    response: Response,
+    idempotency_key: Annotated[
+        str | None, Header(alias="Idempotency-Key", min_length=1, max_length=128)
+    ] = None,
 ) -> ReservationView:
     response.headers["Cache-Control"] = "no-store"
-    return await reservations.hold(db, token, data, request.app.state.hold_ttl_seconds)
+    result, replayed = await reservations.hold(
+        db,
+        token,
+        data,
+        request.app.state.hold_ttl_seconds,
+        idempotency_key,
+        request.app.state.idempotency_ttl_seconds,
+    )
+    if replayed:
+        response.headers["Idempotency-Replayed"] = "true"
+    return result
 
 
 @router.get("/{reservation_id}")

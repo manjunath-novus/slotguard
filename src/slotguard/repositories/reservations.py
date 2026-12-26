@@ -1,12 +1,14 @@
 """PostgreSQL primitives for single-seat reservation transactions."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from slotguard.db.idempotency import IdempotencyRecord
 from slotguard.db.inventory import Event, Seat
 from slotguard.db.reservations import Reservation
 
@@ -58,6 +60,87 @@ async def claim(
         .returning(Reservation)
     )
     return await db.scalar(stmt)
+
+
+async def begin_idempotency(
+    db: AsyncSession,
+    user_id: UUID,
+    operation: str,
+    key: str,
+    request_hash: bytes,
+    ttl_seconds: int,
+) -> tuple[IdempotencyRecord, bool]:
+    """Claim a key or lock the prior result; expired keys can be reused."""
+    while True:
+        statement = (
+            insert(IdempotencyRecord)
+            .values(
+                user_id=user_id,
+                operation=operation,
+                key=key,
+                request_hash=request_hash,
+                response_body=None,
+                expires_at=text(
+                    "clock_timestamp() + (:ttl * interval '1 second')"
+                ).bindparams(ttl=ttl_seconds),
+            )
+            .on_conflict_do_nothing(
+                index_elements=[
+                    IdempotencyRecord.user_id,
+                    IdempotencyRecord.operation,
+                    IdempotencyRecord.key,
+                ]
+            )
+            .returning(IdempotencyRecord)
+        )
+        created = await db.scalar(statement)
+        if created is not None:
+            return created, True
+
+        existing = await db.scalar(
+            select(IdempotencyRecord)
+            .where(
+                IdempotencyRecord.user_id == user_id,
+                IdempotencyRecord.operation == operation,
+                IdempotencyRecord.key == key,
+            )
+            .with_for_update()
+        )
+        if existing is None:
+            # A cleanup transaction may have deleted the conflicting row.
+            # Retry the insert in a fresh READ COMMITTED statement.
+            continue
+
+        now = await db.scalar(select(func.clock_timestamp()))
+        if now is not None and existing.expires_at <= now:
+            renewed = await db.scalar(
+                update(IdempotencyRecord)
+                .where(
+                    IdempotencyRecord.user_id == user_id,
+                    IdempotencyRecord.operation == operation,
+                    IdempotencyRecord.key == key,
+                )
+                .values(
+                    request_hash=request_hash,
+                    response_body=None,
+                    created_at=func.clock_timestamp(),
+                    expires_at=text(
+                        "clock_timestamp() + (:ttl * interval '1 second')"
+                    ).bindparams(ttl=ttl_seconds),
+                )
+                .returning(IdempotencyRecord)
+                .execution_options(populate_existing=True)
+            )
+            if renewed is not None:
+                return renewed, True
+        return existing, False
+
+
+async def complete_idempotency(
+    db: AsyncSession, record: IdempotencyRecord, response_body: dict[str, Any]
+) -> None:
+    record.response_body = response_body
+    await db.flush()
 
 
 async def owned(

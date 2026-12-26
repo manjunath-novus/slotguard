@@ -46,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.passwords = Passwords()
                 app.state.session_ttl_seconds = settings.session_ttl_seconds
                 app.state.hold_ttl_seconds = settings.hold_ttl_seconds
+                app.state.idempotency_ttl_seconds = settings.idempotency_ttl_seconds
                 yield
         finally:
             logger.info("Shutting down %s", app.title)
