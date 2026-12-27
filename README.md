@@ -170,10 +170,16 @@ look up one event. See [examples and cursor pagination](docs/events.md).
 | POST | /api/v1/admin/events/{event_id}/seats | Admin |
 | PATCH | /api/v1/admin/events/{event_id}/seats/{seat_id} | Admin |
 | GET | /api/v1/events/{event_id}/seats | Public |
+| GET | /api/v1/events/{event_id}/availability | Public |
 | POST | /api/v1/reservations | Signed in |
 | GET | /api/v1/reservations/{reservation_id} | Owner |
 | POST | /api/v1/reservations/{reservation_id}/confirm | Owner |
 | POST | /api/v1/reservations/{reservation_id}/cancel | Owner |
+
+See the [availability cache guide](docs/availability.md) for public counts,
+invalidation and Redis outage tests. The detailed seat map and all seat
+claims still read PostgreSQL. Run the local HTTP demo with
+`uv run --locked python scripts/check_availability.py`.
 
 See [resolving a hold](docs/resolution.md) for the retry contract, lock order,
 deadline policy and seat availability after cancellation.
@@ -326,7 +332,8 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Confirmation and cancellation of temporary holds
 - [x] Reservation expiration and worker restart recovery
 - [x] Idempotent hold creation with response replay
-- [ ] Redis caching and rate limiting
+- [x] Redis availability summaries and invalidation
+- [ ] Rate limiting
 - [x] Concurrent hold verification over HTTP
 - [ ] Performance benchmarks
 

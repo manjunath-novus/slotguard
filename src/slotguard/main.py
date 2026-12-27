@@ -13,6 +13,7 @@ from slotguard.api.events import router as events_router
 from slotguard.api.health import router as health_router
 from slotguard.api.reservations import router as reservations_router
 from slotguard.api.seats import router as seats_router
+from slotguard.cache.availability import AvailabilityCache
 from slotguard.core.config import Settings, get_settings
 from slotguard.core.errors import install_handlers
 from slotguard.core.logging import configure_logging
@@ -43,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             async with open_resources(settings) as resources:
                 app.state.resources = resources
+                app.state.availability = AvailabilityCache(resources.cache, settings)
                 app.state.passwords = Passwords()
                 app.state.session_ttl_seconds = settings.session_ttl_seconds
                 app.state.hold_ttl_seconds = settings.hold_ttl_seconds

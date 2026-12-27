@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from slotguard.cache.availability import AvailabilityCache
 from slotguard.core.errors import AppError
 from slotguard.repositories import seats
 from slotguard.schemas.seats import (
@@ -27,7 +28,11 @@ async def check_event(db: AsyncSession, event_id: UUID, *, lock: bool) -> None:
 
 
 async def add(
-    db: AsyncSession, token: str, event_id: UUID, data: SeatBatch
+    db: AsyncSession,
+    token: str,
+    event_id: UUID,
+    data: SeatBatch,
+    cache: AvailabilityCache,
 ) -> CreatedSeats:
     async with admin_write(db, token):
         await check_event(db, event_id, lock=True)
@@ -37,16 +42,23 @@ async def add(
             raise AppError(
                 409, "seat_label_conflict", "One or more seats already exist."
             )
-        return CreatedSeats(
+        created = CreatedSeats(
             items=[
                 SeatRecord.model_validate(row)
                 for row in sorted(records, key=lambda row: row.label)
             ]
         )
+    await cache.invalidate(event_id)
+    return created
 
 
 async def edit(
-    db: AsyncSession, token: str, event_id: UUID, seat_id: UUID, data: SeatEdit
+    db: AsyncSession,
+    token: str,
+    event_id: UUID,
+    seat_id: UUID,
+    data: SeatEdit,
+    cache: AvailabilityCache,
 ) -> SeatRecord:
     try:
         async with admin_write(db, token):
@@ -54,17 +66,17 @@ async def edit(
             seat = await seats.change_enabled(
                 db, event_id, seat_id, data.expected_version, data.is_enabled
             )
-            if seat is not None:
-                return SeatRecord.model_validate(seat)
-            if not await seats.exists(db, event_id, seat_id):
+            if seat is None:
+                if not await seats.exists(db, event_id, seat_id):
+                    raise AppError(
+                        404, "seat_not_found", "Seat not found for this concert."
+                    )
                 raise AppError(
-                    404, "seat_not_found", "Seat not found for this concert."
+                    409,
+                    "stale_version",
+                    "Reload the seat and retry with its current version.",
                 )
-            raise AppError(
-                409,
-                "stale_version",
-                "Reload the seat and retry with its current version.",
-            )
+            edited = SeatRecord.model_validate(seat)
     except IntegrityError as exc:
         error = exc.orig.__cause__ if exc.orig is not None else None
         if getattr(error, "constraint_name", None) == "fk_reservations_seat_enabled":
@@ -72,6 +84,8 @@ async def edit(
                 409, "seat_in_use", "A held or confirmed seat cannot be disabled."
             ) from exc
         raise
+    await cache.invalidate(event_id)
+    return edited
 
 
 async def availability(

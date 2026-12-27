@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Request, Response
 
-from slotguard.api.dependencies import Database, Token
+from slotguard.api.dependencies import Database, SummaryCache, Token
 from slotguard.core.errors import Problem
 from slotguard.schemas.reservations import HoldRequest, ReservationView
 from slotguard.services import reservations
@@ -28,6 +28,7 @@ async def hold(
     data: HoldRequest,
     db: Database,
     token: Token,
+    cache: SummaryCache,
     request: Request,
     response: Response,
     idempotency_key: Annotated[
@@ -40,6 +41,7 @@ async def hold(
         token,
         data,
         request.app.state.hold_ttl_seconds,
+        cache,
         idempotency_key,
         request.app.state.idempotency_ttl_seconds,
     )
@@ -61,11 +63,15 @@ async def detail(
     responses={409: {"model": Problem}, 503: {"model": Problem}},
 )
 async def confirm(
-    reservation_id: UUID, db: Database, token: Token, response: Response
+    reservation_id: UUID,
+    db: Database,
+    token: Token,
+    response: Response,
+    cache: SummaryCache,
 ) -> ReservationView:
     """Confirm an unexpired hold or return its existing confirmation."""
     response.headers["Cache-Control"] = "no-store"
-    return await reservations.resolve(db, token, reservation_id, "CONFIRMED")
+    return await reservations.resolve(db, token, reservation_id, "CONFIRMED", cache)
 
 
 @router.post(
@@ -73,8 +79,12 @@ async def confirm(
     responses={409: {"model": Problem}, 503: {"model": Problem}},
 )
 async def cancel(
-    reservation_id: UUID, db: Database, token: Token, response: Response
+    reservation_id: UUID,
+    db: Database,
+    token: Token,
+    response: Response,
+    cache: SummaryCache,
 ) -> ReservationView:
     """Release an unconfirmed hold or return its existing cancellation."""
     response.headers["Cache-Control"] = "no-store"
-    return await reservations.resolve(db, token, reservation_id, "CANCELLED")
+    return await reservations.resolve(db, token, reservation_id, "CANCELLED", cache)

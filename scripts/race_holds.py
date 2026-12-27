@@ -39,12 +39,12 @@ def require(condition: bool, reason: str) -> None:
 
 @asynccontextmanager
 async def fixtures(
-    resources: Resources, event: UUID, count: int
+    resources: Resources, event: UUID, count: int, *, users: int = CLIENTS
 ) -> AsyncIterator[list[Attempt]]:
     seats = [uuid4() for _ in range(count)]
     clients = [
         Attempt(uuid4(), seats[i % count], secrets.token_urlsafe(32))
-        for i in range(CLIENTS)
+        for i in range(users)
     ]
     owners = [c.owner for c in clients]
     # No usable password. Seed distinct short-lived sessions outside the timed burst.
