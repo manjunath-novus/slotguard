@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from slotguard.cache.availability import AvailabilityCache
 from slotguard.core.config import Settings
 from slotguard.db.inventory import User
 from slotguard.main import create_app
@@ -21,6 +22,7 @@ class AuthCase:
     sessions: async_sessionmaker[AsyncSession]
     email: str
     password: str
+    cache: AvailabilityCache
 
     @property
     def credentials(self) -> dict[str, str]:
@@ -46,7 +48,13 @@ async def auth_case() -> AsyncIterator[AuthCase]:
     ):
         sessions = app.state.resources.sessions
         try:
-            yield AuthCase(client, sessions, email, secrets.token_urlsafe(24))
+            yield AuthCase(
+                client,
+                sessions,
+                email,
+                secrets.token_urlsafe(24),
+                app.state.availability,
+            )
         finally:
             async with sessions.begin() as db:
                 await db.execute(delete(User).where(User.email == email))

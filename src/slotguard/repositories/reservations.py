@@ -155,21 +155,24 @@ async def owned(
 
 async def lock_owned(
     db: AsyncSession, reservation_id: UUID, owner: UUID
-) -> Reservation | None:
+) -> tuple[Reservation, UUID] | None:
     """Match the hold path's seat-before-reservation lock order.
 
     Filter by owner before locking. Re-read the reservation in a second
     statement, after any wait on the seat, under READ COMMITTED.
     """
-    seat_id = await db.scalar(
-        select(Seat.id)
-        .join(Reservation, Reservation.seat_id == Seat.id)
-        .where(Reservation.id == reservation_id, Reservation.user_id == owner)
-        .with_for_update(of=Seat)
-    )
-    if seat_id is None:
+    seat = (
+        await db.execute(
+            select(Seat.id, Seat.event_id)
+            .join(Reservation, Reservation.seat_id == Seat.id)
+            .where(Reservation.id == reservation_id, Reservation.user_id == owner)
+            .with_for_update(of=Seat)
+        )
+    ).one_or_none()
+    if seat is None:
         return None
-    return await db.scalar(
+    seat_id, event_id = seat
+    row = await db.scalar(
         select(Reservation)
         .where(
             Reservation.id == reservation_id,
@@ -179,6 +182,7 @@ async def lock_owned(
         .with_for_update()
         .execution_options(populate_existing=True)
     )
+    return None if row is None else (row, event_id)
 
 
 async def finish(db: AsyncSession, row: Reservation, status: str) -> Reservation:

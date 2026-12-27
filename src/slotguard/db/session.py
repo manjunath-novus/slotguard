@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 from fastapi import Request
 from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -55,6 +57,8 @@ async def open_resources(settings: Settings) -> AsyncIterator[Resources]:
             socket_connect_timeout=settings.probe_timeout,
             socket_timeout=settings.probe_timeout,
             max_connections=10,
+            # A lost reply may follow an applied write. Never retry it implicitly.
+            retry=Retry(NoBackoff(), 0),
             decode_responses=True,
         )
         stack.push_async_callback(cache.aclose)

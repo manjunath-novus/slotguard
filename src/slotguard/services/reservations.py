@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from slotguard.cache.availability import AvailabilityCache
 from slotguard.core.errors import AppError
 from slotguard.db.reservations import Reservation
 from slotguard.repositories import access, reservations
@@ -50,6 +51,7 @@ async def hold(
     token: str,
     data: HoldRequest,
     ttl: int,
+    cache: AvailabilityCache,
     idempotency_key: str | None = None,
     idempotency_ttl: int = 86400,
 ) -> tuple[ReservationView, bool]:
@@ -117,6 +119,7 @@ async def hold(
             await reservations.complete_idempotency(
                 db, idempotency_record, result.model_dump(mode="json")
             )
+    await cache.invalidate(data.event_id)
     return result, False
 
 
@@ -159,20 +162,25 @@ async def resolve(
     token: str,
     reservation_id: UUID,
     target: Literal["CONFIRMED", "CANCELLED"],
+    cache: AvailabilityCache,
 ) -> ReservationView:
     async with _write(db, token) as (owner, session_end):
-        row = await reservations.lock_owned(db, reservation_id, owner)
-        if row is None:
+        locked = await reservations.lock_owned(db, reservation_id, owner)
+        if locked is None:
             raise AppError(404, "reservation_not_found", "Reservation not found.")
+        row, event_id = locked
         now: datetime = (
             await db.execute(text("SELECT clock_timestamp()"))
         ).scalar_one()
         if now >= session_end:
             raise unauthorized()
-        if row.status == "HELD":
+        changed = row.status == "HELD"
+        if changed:
             row = await _finish_held(db, row, target, now)
         result = ReservationView.model_validate(row)
 
+    if changed:
+        await cache.invalidate(event_id)
     # Commit EXPIRED before reporting the conflict. Raising inside _write
     # would undo expiration and leave a stale hold in the active-seat index.
     if result.status == "EXPIRED":

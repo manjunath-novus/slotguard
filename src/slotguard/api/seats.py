@@ -5,8 +5,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
 
-from slotguard.api.dependencies import Database, Token
+from slotguard.api.dependencies import Database, SummaryCache, Token
 from slotguard.core.errors import Problem
+from slotguard.schemas.availability import Availability
 from slotguard.schemas.seats import (
     CreatedSeats,
     Label,
@@ -15,7 +16,7 @@ from slotguard.schemas.seats import (
     SeatPage,
     SeatRecord,
 )
-from slotguard.services import seats
+from slotguard.services import availability, seats
 
 router = APIRouter(
     tags=["Seats"],
@@ -33,16 +34,32 @@ admin_errors: dict[int | str, dict[str, object]] = {
 
 @router.post("/admin/events/{event_id}/seats", status_code=201, responses=admin_errors)
 async def add_seats(
-    event_id: UUID, data: SeatBatch, db: Database, token: Token
+    event_id: UUID, data: SeatBatch, db: Database, token: Token, cache: SummaryCache
 ) -> CreatedSeats:
-    return await seats.add(db, token, event_id, data)
+    return await seats.add(db, token, event_id, data, cache)
 
 
 @router.patch("/admin/events/{event_id}/seats/{seat_id}", responses=admin_errors)
 async def edit_seat(
-    event_id: UUID, seat_id: UUID, data: SeatEdit, db: Database, token: Token
+    event_id: UUID,
+    seat_id: UUID,
+    data: SeatEdit,
+    db: Database,
+    token: Token,
+    cache: SummaryCache,
 ) -> SeatRecord:
-    return await seats.edit(db, token, event_id, seat_id, data)
+    return await seats.edit(db, token, event_id, seat_id, data, cache)
+
+
+@router.get("/events/{event_id}/availability")
+async def seat_counts(
+    event_id: UUID, db: Database, cache: SummaryCache, response: Response
+) -> Availability:
+    """Read a short-lived, public inventory snapshot. A hold still requires PostgreSQL."""
+    data, source = await availability.summary(db, cache, event_id)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Availability-Cache"] = source
+    return data
 
 
 @router.get("/events/{event_id}/seats")

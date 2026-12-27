@@ -153,6 +153,7 @@ async def test_deadline_capped_at_show(
             catalog.headers["Authorization"].split()[1],
             HoldRequest.model_validate(target),
             300,
+            catalog.case.cache,
         )
         assert view.expires_at == start
         assert not replayed

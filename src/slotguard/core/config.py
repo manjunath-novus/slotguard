@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     redis_host: str = "127.0.0.1"
     redis_port: int = Field(default=56379, ge=1, le=65535)
     redis_password: SecretStr | None = None
+    availability_ttl_seconds: int = Field(default=3, ge=0, le=30)
+    redis_operation_timeout_ms: int = Field(default=150, ge=10, le=1000)
     probe_timeout: float = Field(default=2.0, gt=0, le=10)
     session_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
     hold_ttl_seconds: int = Field(default=300, ge=1, le=3600)
