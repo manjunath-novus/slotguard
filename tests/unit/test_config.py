@@ -27,6 +27,7 @@ def test_default_settings(
     assert settings.debug is False
     assert settings.log_level == "INFO"
     assert settings.api_v1_prefix == "/api/v1"
+    assert settings.db_connect_timeout_seconds == 10
 
 
 def test_environment_variable_override(
@@ -39,6 +40,12 @@ def test_environment_variable_override(
     settings = Settings(_env_file=None)
 
     assert settings.log_level == "DEBUG"
+
+
+def test_database_connect_timeout_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SLOTGUARD_DB_CONNECT_TIMEOUT_SECONDS", "12")
+    settings = Settings(_env_file=None)
+    assert settings.db_connect_timeout_seconds == 12
 
 
 def test_invalid_environment_rejected(

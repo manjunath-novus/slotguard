@@ -14,6 +14,7 @@ from slotguard.cache.availability import AvailabilityCache
 from slotguard.core.config import Settings
 from slotguard.db.inventory import User
 from slotguard.main import create_app
+from slotguard.services.rate_limit import HoldLimiter
 
 
 @dataclass
@@ -23,6 +24,7 @@ class AuthCase:
     email: str
     password: str
     cache: AvailabilityCache
+    limiter: HoldLimiter
 
     @property
     def credentials(self) -> dict[str, str]:
@@ -54,6 +56,7 @@ async def auth_case() -> AsyncIterator[AuthCase]:
                 email,
                 secrets.token_urlsafe(24),
                 app.state.availability,
+                app.state.hold_limiter,
             )
         finally:
             async with sessions.begin() as db:

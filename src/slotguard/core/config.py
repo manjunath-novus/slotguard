@@ -37,11 +37,15 @@ class Settings(BaseSettings):
     db_name: str = "slotguard"
     db_user: str = "slotguard"
     db_password: SecretStr | None = None
+    db_connect_timeout_seconds: float = Field(default=10, gt=0, le=60)
+    db_pool_timeout_seconds: float = Field(default=5, gt=0, le=30)
     db_pool_size: int = Field(default=5, ge=1)
     db_max_overflow: int = Field(default=5, ge=0)
     redis_host: str = "127.0.0.1"
     redis_port: int = Field(default=56379, ge=1, le=65535)
     redis_password: SecretStr | None = None
+    hold_rate_limit: int = Field(default=30, ge=0, le=10000)
+    hold_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
     availability_ttl_seconds: int = Field(default=3, ge=0, le=30)
     redis_operation_timeout_ms: int = Field(default=150, ge=10, le=1000)
     probe_timeout: float = Field(default=2.0, gt=0, le=10)

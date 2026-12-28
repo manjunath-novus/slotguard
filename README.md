@@ -181,6 +181,11 @@ invalidation and Redis outage tests. The detailed seat map and all seat
 claims still read PostgreSQL. Run the local HTTP demo with
 `uv run --locked python scripts/check_availability.py`.
 
+The [hold rate limit](docs/hold-rate-limit.md) admits 30 attempts per
+account per 60 seconds by default, including retries. Use
+`uv run --locked python scripts/check_hold_limit.py` to demonstrate the 429
+response and verify that a different account still reaches the seat check.
+
 See [resolving a hold](docs/resolution.md) for the retry contract, lock order,
 deadline policy and seat availability after cancellation.
 Use the optional [Idempotency-Key header](docs/holds.md#idempotent-hold-retries)
@@ -333,7 +338,7 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Reservation expiration and worker restart recovery
 - [x] Idempotent hold creation with response replay
 - [x] Redis availability summaries and invalidation
-- [ ] Rate limiting
+- [x] Per-account hold rate limiting with degraded mode
 - [x] Concurrent hold verification over HTTP
 - [ ] Performance benchmarks
 
