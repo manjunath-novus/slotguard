@@ -44,3 +44,7 @@ def test_create_app_returns_independent_instances() -> None:
 
     assert first_app is not second_app
     assert first_app.title == second_app.title
+    assert (
+        first_app.state.http_metrics.registry
+        is not second_app.state.http_metrics.registry
+    )

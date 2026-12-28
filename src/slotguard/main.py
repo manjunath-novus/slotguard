@@ -5,7 +5,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
+from prometheus_client import generate_latest
+from prometheus_client.exposition import CONTENT_TYPE_LATEST
 
 from slotguard.api.admin import router as admin_router
 from slotguard.api.auth import router as auth_router
@@ -17,6 +19,7 @@ from slotguard.cache.availability import AvailabilityCache
 from slotguard.core.config import Settings, get_settings
 from slotguard.core.errors import install_handlers
 from slotguard.core.logging import configure_logging
+from slotguard.core.metrics import HttpMetrics, HttpMetricsMiddleware
 from slotguard.core.passwords import Passwords
 from slotguard.db.session import open_resources
 from slotguard.services.rate_limit import HoldLimiter
@@ -66,6 +69,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         debug=settings.debug,
         lifespan=lifespan,
     )
+
+    metrics = HttpMetrics()
+    app.state.http_metrics = metrics
+    app.add_middleware(HttpMetricsMiddleware, metrics=metrics)
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics_endpoint() -> Response:
+        return Response(
+            content=generate_latest(metrics.registry),
+            media_type=CONTENT_TYPE_LATEST,
+        )
 
     app.include_router(health_router)
     install_handlers(app)
