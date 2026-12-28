@@ -1,6 +1,7 @@
 """Serialize competing holds per seat, without locking an entire concert."""
 
 import hashlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -19,6 +20,8 @@ from slotguard.repositories import access, reservations
 from slotguard.schemas.reservations import HoldRequest, ReservationView
 from slotguard.services.access import token_digest, unauthorized
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def _write(db: AsyncSession, token: str) -> AsyncIterator[tuple[UUID, datetime]]:
@@ -31,7 +34,7 @@ async def _write(db: AsyncSession, token: str) -> AsyncIterator[tuple[UUID, date
             if session is None:
                 raise unauthorized()
             yield session
-    except (DBAPIError, PoolTimeout) as exc:
+    except (DBAPIError, PoolTimeout, TimeoutError) as exc:
         # The transaction context has rolled back. Do not mask unknown DB failures.
         if isinstance(exc, DBAPIError) and getattr(exc.orig, "sqlstate", None) not in {
             "55P03",
@@ -39,6 +42,14 @@ async def _write(db: AsyncSession, token: str) -> AsyncIterator[tuple[UUID, date
             "40001",
         }:
             raise
+        logger.warning(
+            "Reservation contention (%s)",
+            getattr(exc.orig, "sqlstate", "unknown")
+            if isinstance(exc, DBAPIError)
+            else "pool_timeout"
+            if isinstance(exc, PoolTimeout)
+            else "connect_timeout",
+        )
         raise AppError(
             503,
             "reservation_busy",

@@ -96,6 +96,9 @@ jobs:
       - name: Verify cached counts and committed hold changes
         run: uv run --locked python scripts/check_availability.py
 
+      - name: Verify per-account hold admission and replay
+        run: uv run --locked python scripts/check_hold_limit.py
+
       - name: Verify single-seat and ten-seat contention over HTTP
         run: |
           uv run --locked python scripts/race_holds.py

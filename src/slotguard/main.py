@@ -19,6 +19,7 @@ from slotguard.core.errors import install_handlers
 from slotguard.core.logging import configure_logging
 from slotguard.core.passwords import Passwords
 from slotguard.db.session import open_resources
+from slotguard.services.rate_limit import HoldLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             async with open_resources(settings) as resources:
                 app.state.resources = resources
+                app.state.hold_limiter = HoldLimiter(resources.cache, settings)
                 app.state.availability = AvailabilityCache(resources.cache, settings)
                 app.state.passwords = Passwords()
                 app.state.session_ttl_seconds = settings.session_ttl_seconds

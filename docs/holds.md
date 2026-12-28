@@ -34,9 +34,15 @@ reservation for its owner. Both routes send Cache-Control: no-store.
 | 409 | seat_taken | Active claim exists, even for the same account |
 | 409 | idempotency_key_reused | Key was previously used with a different payload |
 | 422 | invalid_request | Invalid IDs or extra fields, including owner or deadline |
+| 429 | hold_rate_limited | Account budget exhausted. Wait for Retry-After in seconds. |
 | 503 | reservation_busy | Pool timeout, lock timeout, deadlock or serialization failure on write |
 
 ## Transaction boundary
+
+[Hold admission](hold-rate-limit.md) runs before the transaction below.
+It uses a separate, completed identity read and a Redis counter when enabled.
+An admitted replay still consumes an attempt. Receiving a 429 does not
+create or modify a hold or record a new idempotency key.
 
 The service uses one request-local session at PostgreSQL's default READ
 COMMITTED isolation level. All steps below share one transaction.
@@ -73,8 +79,8 @@ sequenceDiagram
 ```
 
 The two-second lock timeout applies per lock acquisition. Contention can
-return 503 instead of a false seat conflict. The existing pool has a
-three-second checkout timeout. Neither Redis nor an in-memory lock
+return 503 instead of a false seat conflict. The pool now allows five seconds per checkout by default.
+SLOTGUARD_DB_POOL_TIMEOUT_SECONDS controls this wait. Neither Redis nor an in-memory lock
 decides a winner. The API does not retry requests automatically; a client may
 retry safely when it supplies the same idempotency key.
 

@@ -5,7 +5,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
 from fastapi import Request
-from redis.asyncio import Redis
+from redis.asyncio import BlockingConnectionPool, Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
 from sqlalchemy import URL
@@ -43,12 +43,15 @@ async def open_resources(settings: Settings) -> AsyncIterator[Resources]:
             pool_size=settings.db_pool_size,
             max_overflow=settings.db_max_overflow,
             pool_pre_ping=True,
-            pool_timeout=3,
-            connect_args={"timeout": 3},
+            pool_timeout=settings.db_pool_timeout_seconds,
+            connect_args={"timeout": settings.db_connect_timeout_seconds},
             hide_parameters=True,
         )
         stack.push_async_callback(engine.dispose)
-        cache = Redis(
+        # Wait briefly for a free connection during bursts. An immediate
+        # pool error would silently bypass the limiter under normal contention.
+        pool = BlockingConnectionPool(
+            timeout=settings.probe_timeout,
             host=settings.redis_host,
             port=settings.redis_port,
             password=settings.redis_password.get_secret_value()
@@ -61,6 +64,7 @@ async def open_resources(settings: Settings) -> AsyncIterator[Resources]:
             retry=Retry(NoBackoff(), 0),
             decode_responses=True,
         )
+        cache = Redis.from_pool(pool)
         stack.push_async_callback(cache.aclose)
         yield Resources(
             async_sessionmaker(engine, expire_on_commit=False),

@@ -9,6 +9,7 @@ from slotguard.api.dependencies import Database, SummaryCache, Token
 from slotguard.core.errors import Problem
 from slotguard.schemas.reservations import HoldRequest, ReservationView
 from slotguard.services import reservations
+from slotguard.services.rate_limit import HoldLimiter
 
 router = APIRouter(
     prefix="/reservations",
@@ -22,7 +23,22 @@ router = APIRouter(
 
 
 @router.post(
-    "", status_code=201, responses={409: {"model": Problem}, 503: {"model": Problem}}
+    "",
+    status_code=201,
+    responses={
+        409: {"model": Problem},
+        429: {
+            "model": Problem,
+            "description": "Per-account hold budget exhausted",
+            "headers": {
+                "Retry-After": {
+                    "schema": {"type": "integer", "minimum": 1},
+                    "description": "Seconds to wait before retrying",
+                }
+            },
+        },
+        503: {"model": Problem},
+    },
 )
 async def hold(
     data: HoldRequest,
@@ -36,6 +52,8 @@ async def hold(
     ] = None,
 ) -> ReservationView:
     response.headers["Cache-Control"] = "no-store"
+    limiter: HoldLimiter = request.app.state.hold_limiter
+    await limiter.check(db, token)
     result, replayed = await reservations.hold(
         db,
         token,
