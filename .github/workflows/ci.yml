@@ -107,6 +107,9 @@ jobs:
       - name: Check concurrent confirmation, cancellation and duplicate commands
         run: uv run --locked python scripts/race_resolution.py
 
+      - name: Check Locust outcomes and PostgreSQL winners on a small fixture
+        run: uv run --locked --group benchmark python scripts/benchmark.py --profile smoke
+
       - name: Run tests with coverage
         run: |
           uv run --locked pytest \

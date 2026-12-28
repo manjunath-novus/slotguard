@@ -1,0 +1,167 @@
+[
+  {
+    "run": "e1bf3bb2-1c36-4c44-9057-c4cdbac72c0d",
+    "utc": "2026-12-28T11:38:47.550460+00:00",
+    "profile": "smoke",
+    "users": 4,
+    "rounds": 2,
+    "platform": "Linux",
+    "python": "3.12.16",
+    "locust": "2.48.0",
+    "port": 58010,
+    "seconds": 1.269482,
+    "overall": {
+      "requests": 32,
+      "failures": 0,
+      "http": {
+        "200": 24,
+        "201": 4,
+        "409": 4
+      },
+      "requests_per_second": 25.21,
+      "mean_ms": 70.084,
+      "p95_ms": 279.258,
+      "p99_ms": 324.967
+    },
+    "availability": {
+      "requests": 24,
+      "failures": 0,
+      "http": {
+        "200": 24
+      },
+      "requests_per_second": 18.91,
+      "mean_ms": 34.102,
+      "p95_ms": 106.246,
+      "p99_ms": 121.37
+    },
+    "hold": {
+      "requests": 8,
+      "failures": 0,
+      "http": {
+        "201": 4,
+        "409": 4
+      },
+      "requests_per_second": 6.3,
+      "mean_ms": 178.03,
+      "p95_ms": 324.967,
+      "p99_ms": 324.967
+    },
+    "cache": {
+      "MISS": 2,
+      "BYPASS": 4,
+      "HIT": 18
+    },
+    "verified_holds": 4,
+    "cleanup": true
+  },
+  {
+    "run": "69af0253-5903-4c24-ab3b-bd3d009da172",
+    "utc": "2026-12-28T11:38:55.723455+00:00",
+    "profile": "standard",
+    "users": 20,
+    "rounds": 10,
+    "platform": "Linux",
+    "python": "3.12.16",
+    "locust": "2.48.0",
+    "port": 58010,
+    "seconds": 19.869062,
+    "overall": {
+      "requests": 800,
+      "failures": 0,
+      "http": {
+        "200": 600,
+        "201": 20,
+        "409": 180
+      },
+      "requests_per_second": 40.26,
+      "mean_ms": 350.284,
+      "p95_ms": 1335.409,
+      "p99_ms": 1720.867
+    },
+    "availability": {
+      "requests": 600,
+      "failures": 0,
+      "http": {
+        "200": 600
+      },
+      "requests_per_second": 30.2,
+      "mean_ms": 135.469,
+      "p95_ms": 431.342,
+      "p99_ms": 753.818
+    },
+    "hold": {
+      "requests": 200,
+      "failures": 0,
+      "http": {
+        "201": 20,
+        "409": 180
+      },
+      "requests_per_second": 10.07,
+      "mean_ms": 994.729,
+      "p95_ms": 1715.76,
+      "p99_ms": 2196.887
+    },
+    "cache": {
+      "BYPASS": 80,
+      "MISS": 10,
+      "HIT": 510
+    },
+    "verified_holds": 20,
+    "cleanup": true
+  },
+  {
+    "run": "68bfe2de-450a-4577-8d3e-3e8345d97fec",
+    "utc": "2026-12-28T11:39:23.733812+00:00",
+    "profile": "contention",
+    "users": 40,
+    "rounds": 10,
+    "platform": "Linux",
+    "python": "3.12.16",
+    "locust": "2.48.0",
+    "port": 58010,
+    "seconds": 29.056239,
+    "overall": {
+      "requests": 1600,
+      "failures": 0,
+      "http": {
+        "200": 1200,
+        "201": 20,
+        "409": 380
+      },
+      "requests_per_second": 55.07,
+      "mean_ms": 499.359,
+      "p95_ms": 2021.884,
+      "p99_ms": 2919.9
+    },
+    "availability": {
+      "requests": 1200,
+      "failures": 0,
+      "http": {
+        "200": 1200
+      },
+      "requests_per_second": 41.3,
+      "mean_ms": 185.689,
+      "p95_ms": 704.007,
+      "p99_ms": 1505.311
+    },
+    "hold": {
+      "requests": 400,
+      "failures": 0,
+      "http": {
+        "201": 20,
+        "409": 380
+      },
+      "requests_per_second": 13.77,
+      "mean_ms": 1440.369,
+      "p95_ms": 2692.651,
+      "p99_ms": 4103.904
+    },
+    "cache": {
+      "BYPASS": 176,
+      "MISS": 10,
+      "HIT": 1014
+    },
+    "verified_holds": 20,
+    "cleanup": true
+  }
+]
