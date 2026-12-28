@@ -32,6 +32,13 @@ and one unexpired hold. A separate PostgreSQL query checks the winning
 account, reservation and seat. See [the race guide](docs/hold-race.md) for
 ten seats, two workers, a Redis outage and measured local results.
 
+## Measure availability and hold contention
+
+Run `uv run --locked --group benchmark python scripts/benchmark.py --profile smoke`
+against the local stack. The [Locust guide](docs/load-testing.md) explains
+the larger profiles, latency percentiles, expected conflicts, and how the
+runner checks every winning reservation against PostgreSQL.
+
 ## Race confirmation against cancellation
 
 Run `uv run --locked python scripts/race_resolution.py` on the same local
@@ -344,7 +351,7 @@ branch conventions, testing standards and pull request guidelines.
 - [x] Redis availability summaries and invalidation
 - [x] Per-account hold rate limiting with degraded mode
 - [x] Concurrent hold verification over HTTP
-- [ ] Performance benchmarks
+- [x] [Controlled local load tests](docs/load-testing.md)
 
 ## License
 
