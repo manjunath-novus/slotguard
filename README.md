@@ -74,6 +74,10 @@ one-shot mode and retry record retention.
 
 Docker Compose runs PostgreSQL 17, Redis 7 and the FastAPI service.
 
+The API exposes low-cardinality Prometheus HTTP metrics at `/metrics` for
+local operational inspection. See [Operational metrics](docs/observability.md)
+for metric definitions and deployment limits.
+
 ## Getting started
 
 ### Prerequisites
