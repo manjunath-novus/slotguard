@@ -110,16 +110,19 @@ async def hold(
             raise AppError(404, "seat_not_found", "Seat not found for this concert.")
 
         # now() is fixed at transaction start. Sample the actual time after waiting.
-        now: datetime = (
-            await db.execute(text("SELECT clock_timestamp()"))
-        ).scalar_one()
+        now, active, deadline = await reservations.active_claim(db, data.seat_id)
         if now >= session_end:
             raise unauthorized()
         if now >= start:
             raise AppError(409, "event_started", "The concert has started.")
         if not enabled:
             raise AppError(409, "seat_disabled", "The seat is disabled.")
-        await reservations.expire_due(db, data.seat_id, now)
+        if active is not None:
+            if active != "HELD" or deadline is None or deadline > now:
+                raise AppError(
+                    409, "seat_taken", "This seat is already held or confirmed."
+                )
+            await reservations.expire_due(db, data.seat_id, now)
         row = await reservations.claim(
             db, data.seat_id, user_id, now, min(now + timedelta(seconds=ttl), start)
         )

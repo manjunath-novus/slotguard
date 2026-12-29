@@ -9,6 +9,7 @@ from sqlalchemy import func, select, text
 
 from slotguard.db.inventory import Seat, User
 from slotguard.db.reservations import Reservation
+from slotguard.repositories import reservations
 
 from .catalog_helpers import Catalog
 
@@ -28,7 +29,10 @@ async def two_seats(catalog: Catalog) -> tuple[str, str, str]:
     return event, a["id"], b["id"]
 
 
-async def test_waiter_locks_only_its_seat(catalog: Catalog) -> None:
+@pytest.mark.parametrize("claim_first", [False, True], ids=["free", "claimed"])
+async def test_waiter_locks_only_its_seat(
+    catalog: Catalog, monkeypatch: pytest.MonkeyPatch, claim_first: bool
+) -> None:
     event, first, second = await two_seats(catalog)
     case = catalog.case
 
@@ -56,7 +60,26 @@ async def test_waiter_locks_only_its_seat(catalog: Catalog) -> None:
             assert (await reserve(second)).status_code == 201
             before_release = await blocker.scalar(select(func.clock_timestamp()))
             assert not waiting.done()
+            if claim_first:
+                owner = await blocker.scalar(
+                    select(User.id).where(User.email == case.email)
+                )
+                blocker.add(
+                    Reservation(
+                        seat_id=UUID(first),
+                        user_id=owner,
+                        expires_at=func.clock_timestamp() + timedelta(minutes=5),
+                    )
+                )
+
+                async def unexpected_insert(*args: object) -> None:
+                    raise AssertionError("The waiter missed the committed hold")
+
+                monkeypatch.setattr(reservations, "claim", unexpected_insert)
         result = await waiting
+        if claim_first:
+            assert result.status_code == 409 and result.json()["code"] == "seat_taken"
+            return
         assert result.status_code == 201
     async with case.sessions() as db:
         row = await db.get(Reservation, UUID(result.json()["id"]))

@@ -12,6 +12,13 @@ from slotguard.db.idempotency import IdempotencyRecord
 from slotguard.db.inventory import Event, Seat
 from slotguard.db.reservations import Reservation
 
+ACTIVE_CLAIM = text("""
+    SELECT clock_timestamp(), r.status, r.expires_at
+    FROM (SELECT CAST(:seat AS uuid) AS id) AS target
+    LEFT JOIN reservations AS r
+      ON r.seat_id = target.id AND r.status IN ('HELD', 'CONFIRMED')
+""")
+
 
 async def lock_event(db: AsyncSession, event_id: UUID) -> datetime | None:
     return await db.scalar(
@@ -26,6 +33,21 @@ async def lock_seat(db: AsyncSession, event_id: UUID, seat_id: UUID) -> bool | N
         .where(Seat.event_id == event_id, Seat.id == seat_id)
         .with_for_update()
     )
+
+
+async def active_claim(
+    db: AsyncSession, seat_id: UUID
+) -> tuple[datetime, str | None, datetime | None]:
+    """Read after locking the seat, in a new READ COMMITTED statement."""
+    # The one-row target gives us a clock sample even if the seat has no history.
+    # Keep the predicate literal so generic plans can use the partial index.
+    row = (
+        await db.execute(
+            ACTIVE_CLAIM,
+            {"seat": seat_id},
+        )
+    ).one()
+    return row[0], row[1], row[2]
 
 
 async def expire_due(db: AsyncSession, seat_id: UUID, now: datetime) -> None:

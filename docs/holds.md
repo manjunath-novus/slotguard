@@ -51,11 +51,13 @@ COMMITTED isolation level. All steps below share one transaction.
    Logout and event edits must wait for these locks.
 2. Lock the seat FOR UPDATE, matching both event and seat. Locking only
    existing reservations would leave nothing to lock on the first claim.
-3. Sample clock_timestamp() after the wait. Reject an expired session,
-   a concert that has started or a disabled seat.
-4. Mark an overdue HELD row EXPIRED. Insert its replacement in the same
-   transaction. The partial unique index covers HELD and CONFIRMED only.
-   ON CONFLICT targets that index. Unexpected constraint failures propagate.
+3. In a new statement, read the active claim and clock_timestamp() together.
+   At READ COMMITTED this sees the previous lock holder's commit. Validate the
+   session, event start and seat status before returning any claim conflict.
+4. Return seat_taken immediately for a live HELD or CONFIRMED row. Expire
+   only a due HELD row. Try the insert for a free or reclaimed seat. The
+   partial unique index still decides concurrent insert conflicts through
+   ON CONFLICT. Unexpected constraint failures propagate.
 5. Commit before FastAPI sends 201. A failed replacement rolls back the
    expiry too. A later request can try again without losing the old record.
 
@@ -70,10 +72,10 @@ sequenceDiagram
   A->>DB: Insert hold
   alt A commits
     DB-->>A: Commit succeeds (201)
-    B->>DB: Try insert after obtaining lock
-    DB-->>B: No row returned (409)
+    B->>DB: Read current claim after lock
+    DB-->>B: Live hold found (409)
   else A rolls back
-    B->>DB: Insert and commit
+    B->>DB: Read empty claim, insert and commit
     DB-->>B: Commit succeeds (201)
   end
 ```
