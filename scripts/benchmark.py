@@ -10,6 +10,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
+from statistics import median
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -113,7 +114,7 @@ async def reconcile(
     )
 
 
-async def main(profile: str, port: int) -> None:
+async def main(profile: str, port: int) -> Path:
     settings = Settings()
     require(
         settings.environment in {"development", "testing"}
@@ -200,11 +201,31 @@ async def main(profile: str, port: int) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"PASS {len(seats)} verified holds and fixture cleanup | {destination}")
+    return destination
+
+
+async def repeat(profile: str, port: int, runs: int) -> None:
+    reports = [await main(profile, port) for _ in range(runs)]
+    if runs == 1:
+        return
+    data = [json.loads(path.read_text(encoding="utf-8")) for path in reports]
+    summary = {
+        "profile": profile,
+        "reports": [path.name for path in reports],
+        "median_overall_rps": median(r["overall"]["requests_per_second"] for r in data),
+        "median_hold_p95_ms": median(r["hold"]["p95_ms"] for r in data),
+        "median_hold_p99_ms": median(r["hold"]["p99_ms"] for r in data),
+        "median_read_p95_ms": median(r["availability"]["p95_ms"] for r in data),
+    }
+    target = reports[0].with_name(f"series-{profile}-{uuid4()}.json")
+    target.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print("Medians across verified runs", json.dumps(summary, indent=2), target)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=PROFILES, default="smoke")
     parser.add_argument("--port", type=int, default=8010)
+    parser.add_argument("--repeat", type=int, choices=[1, 3, 5], default=1)
     args = parser.parse_args()
-    asyncio.run(main(args.profile, args.port))
+    asyncio.run(repeat(args.profile, args.port, args.repeat))
