@@ -1,0 +1,474 @@
+{
+  "date": "2026-12-29",
+  "environment": "Shared Linux, native PostgreSQL and Redis, one Uvicorn worker",
+  "baseline_commit": "3c0f22d",
+  "aborted_candidate_probes": [
+    "pool_timeout",
+    "lock_timeout (55P03)"
+  ],
+  "baseline": {
+    "postgres": "17.12 (Debian 17.12-0+deb13u1)",
+    "pool_size": 5,
+    "max_overflow": 5,
+    "bursts": [
+      {
+        "users": 20,
+        "created": 1,
+        "seat_taken": 19,
+        "acquisition_ms": {
+          "median": 687.963,
+          "p95": 1285.101
+        },
+        "seat_statement_ms": {
+          "median": 268.215,
+          "p95": 831.529
+        },
+        "statements": {
+          "SET": 20,
+          "SELECT": 80,
+          "UPDATE": 20,
+          "INSERT": 20
+        },
+        "statement_count": 140
+      },
+      {
+        "users": 20,
+        "created": 1,
+        "seat_taken": 19,
+        "acquisition_ms": {
+          "median": 161.343,
+          "p95": 915.645
+        },
+        "seat_statement_ms": {
+          "median": 554.916,
+          "p95": 826.725
+        },
+        "statements": {
+          "SET": 20,
+          "SELECT": 80,
+          "UPDATE": 20,
+          "INSERT": 20
+        },
+        "statement_count": 140
+      },
+      {
+        "users": 20,
+        "created": 1,
+        "seat_taken": 19,
+        "acquisition_ms": {
+          "median": 390.713,
+          "p95": 1086.105
+        },
+        "seat_statement_ms": {
+          "median": 691.193,
+          "p95": 1532.572
+        },
+        "statements": {
+          "SET": 20,
+          "SELECT": 80,
+          "UPDATE": 20,
+          "INSERT": 20
+        },
+        "statement_count": 140
+      }
+    ],
+    "standard_runs": [
+      {
+        "run": "84754142-3877-46f6-b491-11186bacec3c",
+        "utc": "2026-12-29T09:56:16.940252+00:00",
+        "profile": "standard",
+        "users": 20,
+        "rounds": 10,
+        "platform": "Linux",
+        "python": "3.12.16",
+        "locust": "2.48.0",
+        "port": 58010,
+        "seconds": 17.452089,
+        "overall": {
+          "requests": 800,
+          "failures": 0,
+          "http": {
+            "200": 600,
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 45.84,
+          "mean_ms": 307.492,
+          "p95_ms": 1372.525,
+          "p99_ms": 1968.011
+        },
+        "availability": {
+          "requests": 600,
+          "failures": 0,
+          "http": {
+            "200": 600
+          },
+          "requests_per_second": 34.38,
+          "mean_ms": 95.528,
+          "p95_ms": 387.532,
+          "p99_ms": 761.088
+        },
+        "hold": {
+          "requests": 200,
+          "failures": 0,
+          "http": {
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 11.46,
+          "mean_ms": 943.384,
+          "p95_ms": 1907.681,
+          "p99_ms": 2246.455
+        },
+        "cache": {
+          "HIT": 511,
+          "MISS": 10,
+          "BYPASS": 79
+        },
+        "verified_holds": 20,
+        "cleanup": true
+      },
+      {
+        "run": "3ef34e65-c987-4fb9-b24e-6296e37ebc85",
+        "utc": "2026-12-29T09:56:42.672962+00:00",
+        "profile": "standard",
+        "users": 20,
+        "rounds": 10,
+        "platform": "Linux",
+        "python": "3.12.16",
+        "locust": "2.48.0",
+        "port": 58010,
+        "seconds": 17.200278,
+        "overall": {
+          "requests": 800,
+          "failures": 0,
+          "http": {
+            "200": 600,
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 46.51,
+          "mean_ms": 282.371,
+          "p95_ms": 1271.072,
+          "p99_ms": 1533.679
+        },
+        "availability": {
+          "requests": 600,
+          "failures": 0,
+          "http": {
+            "200": 600
+          },
+          "requests_per_second": 34.88,
+          "mean_ms": 112.851,
+          "p95_ms": 482.613,
+          "p99_ms": 884.181
+        },
+        "hold": {
+          "requests": 200,
+          "failures": 0,
+          "http": {
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 11.63,
+          "mean_ms": 790.933,
+          "p95_ms": 1499.644,
+          "p99_ms": 1985.777
+        },
+        "cache": {
+          "BYPASS": 70,
+          "MISS": 11,
+          "HIT": 519
+        },
+        "verified_holds": 20,
+        "cleanup": true
+      },
+      {
+        "run": "85fc35fa-3fc5-4c29-8043-16b303fa6e33",
+        "utc": "2026-12-29T09:57:12.730492+00:00",
+        "profile": "standard",
+        "users": 20,
+        "rounds": 10,
+        "platform": "Linux",
+        "python": "3.12.16",
+        "locust": "2.48.0",
+        "port": 58010,
+        "seconds": 27.433925,
+        "overall": {
+          "requests": 800,
+          "failures": 0,
+          "http": {
+            "200": 600,
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 29.16,
+          "mean_ms": 499.918,
+          "p95_ms": 2107.647,
+          "p99_ms": 3437.321
+        },
+        "availability": {
+          "requests": 600,
+          "failures": 0,
+          "http": {
+            "200": 600
+          },
+          "requests_per_second": 21.87,
+          "mean_ms": 327.439,
+          "p95_ms": 1449.13,
+          "p99_ms": 3433.015
+        },
+        "hold": {
+          "requests": 200,
+          "failures": 0,
+          "http": {
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 7.29,
+          "mean_ms": 1017.354,
+          "p95_ms": 2673.376,
+          "p99_ms": 3579.634
+        },
+        "cache": {
+          "BYPASS": 125,
+          "MISS": 9,
+          "HIT": 466
+        },
+        "verified_holds": 20,
+        "cleanup": true
+      }
+    ]
+  },
+  "candidate": {
+    "postgres": "17.12 (Debian 17.12-0+deb13u1)",
+    "pool_size": 5,
+    "max_overflow": 5,
+    "bursts": [
+      {
+        "users": 20,
+        "created": 1,
+        "seat_taken": 19,
+        "acquisition_ms": {
+          "median": 194.814,
+          "p95": 438.289
+        },
+        "seat_statement_ms": {
+          "median": 180.401,
+          "p95": 242.967
+        },
+        "statements": {
+          "SET": 20,
+          "SELECT": 80,
+          "INSERT": 1
+        },
+        "statement_count": 101
+      },
+      {
+        "users": 20,
+        "created": 1,
+        "seat_taken": 19,
+        "acquisition_ms": {
+          "median": 255.824,
+          "p95": 586.435
+        },
+        "seat_statement_ms": {
+          "median": 204.149,
+          "p95": 261.262
+        },
+        "statements": {
+          "SET": 20,
+          "SELECT": 80,
+          "INSERT": 1
+        },
+        "statement_count": 101
+      },
+      {
+        "users": 20,
+        "created": 1,
+        "seat_taken": 19,
+        "acquisition_ms": {
+          "median": 168.751,
+          "p95": 482.369
+        },
+        "seat_statement_ms": {
+          "median": 209.796,
+          "p95": 322.235
+        },
+        "statements": {
+          "SET": 20,
+          "SELECT": 80,
+          "INSERT": 1
+        },
+        "statement_count": 101
+      }
+    ],
+    "standard_runs": [
+      {
+        "run": "5ee0b496-4a71-4073-973d-39b5ba74b1eb",
+        "utc": "2026-12-29T10:05:51.325808+00:00",
+        "profile": "standard",
+        "users": 20,
+        "rounds": 10,
+        "platform": "Linux",
+        "python": "3.12.16",
+        "locust": "2.48.0",
+        "port": 58010,
+        "seconds": 25.231339,
+        "overall": {
+          "requests": 800,
+          "failures": 0,
+          "http": {
+            "200": 600,
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 31.71,
+          "mean_ms": 461.404,
+          "p95_ms": 1391.687,
+          "p99_ms": 5678.855
+        },
+        "availability": {
+          "requests": 600,
+          "failures": 0,
+          "http": {
+            "200": 600
+          },
+          "requests_per_second": 23.78,
+          "mean_ms": 152.795,
+          "p95_ms": 498.576,
+          "p99_ms": 944.711
+        },
+        "hold": {
+          "requests": 200,
+          "failures": 0,
+          "http": {
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 7.93,
+          "mean_ms": 1387.232,
+          "p95_ms": 5630.8,
+          "p99_ms": 5841.141
+        },
+        "cache": {
+          "MISS": 10,
+          "BYPASS": 117,
+          "HIT": 473
+        },
+        "verified_holds": 20,
+        "cleanup": true
+      },
+      {
+        "run": "06458008-8826-4b80-8671-9055b0310860",
+        "utc": "2026-12-29T10:06:28.013483+00:00",
+        "profile": "standard",
+        "users": 20,
+        "rounds": 10,
+        "platform": "Linux",
+        "python": "3.12.16",
+        "locust": "2.48.0",
+        "port": 58010,
+        "seconds": 22.520113,
+        "overall": {
+          "requests": 800,
+          "failures": 0,
+          "http": {
+            "200": 600,
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 35.52,
+          "mean_ms": 431.181,
+          "p95_ms": 1618.222,
+          "p99_ms": 2309.717
+        },
+        "availability": {
+          "requests": 600,
+          "failures": 0,
+          "http": {
+            "200": 600
+          },
+          "requests_per_second": 26.64,
+          "mean_ms": 242.357,
+          "p95_ms": 1106.509,
+          "p99_ms": 2391.74
+        },
+        "hold": {
+          "requests": 200,
+          "failures": 0,
+          "http": {
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 8.88,
+          "mean_ms": 997.652,
+          "p95_ms": 1955.933,
+          "p99_ms": 2118.075
+        },
+        "cache": {
+          "BYPASS": 94,
+          "MISS": 10,
+          "HIT": 496
+        },
+        "verified_holds": 20,
+        "cleanup": true
+      },
+      {
+        "run": "48347bc0-87b8-467b-a11f-96bfaace7e66",
+        "utc": "2026-12-29T10:06:59.327445+00:00",
+        "profile": "standard",
+        "users": 20,
+        "rounds": 10,
+        "platform": "Linux",
+        "python": "3.12.16",
+        "locust": "2.48.0",
+        "port": 58010,
+        "seconds": 17.104624,
+        "overall": {
+          "requests": 800,
+          "failures": 0,
+          "http": {
+            "200": 600,
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 46.77,
+          "mean_ms": 304.563,
+          "p95_ms": 1077.064,
+          "p99_ms": 1850.549
+        },
+        "availability": {
+          "requests": 600,
+          "failures": 0,
+          "http": {
+            "200": 600
+          },
+          "requests_per_second": 35.08,
+          "mean_ms": 124.364,
+          "p95_ms": 419.373,
+          "p99_ms": 845.896
+        },
+        "hold": {
+          "requests": 200,
+          "failures": 0,
+          "http": {
+            "201": 20,
+            "409": 180
+          },
+          "requests_per_second": 11.69,
+          "mean_ms": 845.16,
+          "p95_ms": 1825.383,
+          "p99_ms": 2074.728
+        },
+        "cache": {
+          "BYPASS": 111,
+          "MISS": 10,
+          "HIT": 479
+        },
+        "verified_holds": 20,
+        "cleanup": true
+      }
+    ]
+  }
+}

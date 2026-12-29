@@ -92,3 +92,73 @@ configuration between runs and check local resource pressure. Never raise
 timeouts to improve a benchmark score. The probe requires temporary table
 privileges and creates no permanent schema objects. If interrupted, inspect
 development fixtures before rerunning.
+
+## Candidate change and measured limits
+
+The transaction still locks the seat first. The next statement reads the active
+claim and samples the database clock together. A LEFT JOIN against a one-row
+target returns the time even when there is no claim. A second statement matters
+because the snapshot for the locking statement can predate a wait at READ
+COMMITTED. A waiting request can now see a hold committed during that wait.
+
+A live hold or confirmation returns seat_taken after the usual eligibility
+checks. Only an overdue hold needs the conditional expiry UPDATE. An empty
+seat still needs the INSERT. The unique index and targeted ON CONFLICT
+clause remain the final safeguard if the read misses a concurrent writer.
+The transaction still rolls back the expiry if the replacement fails.
+
+### Evidence from 29 December 2026
+
+The [comparison data](../benchmarks/examples/hold-comparison.json) comes from
+one shared Linux environment with Python 3.12.16, native PostgreSQL 17.12,
+Redis 7.4.2 and one Uvicorn process. Both versions used the same pool limits.
+The service probe and HTTP workload are separate experiments.
+
+| Per fresh seat, 20 simultaneous service calls | Baseline | Candidate |
+| --- | ---: | ---: |
+| SET and SELECT | 100 | 100 |
+| Expiry UPDATE attempts | 20 | 0 |
+| INSERT attempts | 20 | 1 |
+| Total cursor executions | 140 | 101 |
+| Winners / conflicts | 1 / 19 | 1 / 19 |
+
+Each completed three-burst series reproduced its counts. This is 39 fewer
+statements per burst (27.9%). These counts measure attempts, not rows written.
+Two earlier candidate probes aborted, one at pool checkout and one at the
+PostgreSQL lock timeout. Both failed the correctness check. The same timeout
+settings were kept for the completed series.
+
+| Median of three standard Locust runs | Baseline | Candidate |
+| --- | ---: | ---: |
+| Overall requests/s | 45.84 | 35.52 |
+| Hold p95 (ms) | 1907.681 | 1955.933 |
+| Hold p99 (ms) | 2246.455 | 2118.075 |
+| Availability p95 (ms) | 482.613 | 498.576 |
+
+Each run served 600 reads and 200 hold attempts with 20 verified winners,
+180 conflicts and zero unexpected HTTP outcomes. The baseline used three
+separate invocations. The candidate used --repeat 3. These were sequential
+measurements with variable host load and Redis bypass counts. One baseline
+run overlapped other diagnostics. Candidate hold p95 ranged from 1825 to
+5631 ms. The lower median throughput and higher median p95 deserve another
+comparison on an idle machine before merging. There is no demonstrated
+end-to-end speedup. Alternate versions and retain failures in future trials.
+
+## Windows local benchmark comparison
+
+Measured on 29 December 2026 using the standard Locust
+profile with three runs per implementation.
+
+| Metric | Baseline | Optimized | Improvement |
+|---|---:|---:|---:|
+| Throughput (requests/s) | 120.72 | 130.51 | 8.11% |
+| Hold P95 (ms) | 329.400 | 255.838 | 22.33% |
+| Hold P99 (ms) | 379.177 | 273.503 | 27.87% |
+| Read P95 (ms) | 87.783 | 65.500 | 25.38% |
+
+The Windows measurements showed improved throughput
+and latency following the reservation optimization.
+
+These results represent local sequential benchmark runs.
+Performance depends on hardware, concurrent workloads,
+connection pooling and database conditions.

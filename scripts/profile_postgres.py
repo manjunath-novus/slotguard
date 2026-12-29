@@ -22,14 +22,10 @@ from slotguard.core.errors import AppError
 from slotguard.db.reservations import Reservation
 from slotguard.db.session import Resources, open_resources
 from slotguard.repositories.availability import SUMMARY
+from slotguard.repositories.reservations import ACTIVE_CLAIM
 from slotguard.schemas.reservations import HoldRequest
 from slotguard.services.reservations import hold
 
-# Same partial-index predicate as the claim and availability paths.
-ACTIVE = """
-SELECT status, expires_at FROM reservations
-WHERE seat_id = :seat AND status IN ('HELD', 'CONFIRMED')
-"""
 LOCK = (
     "SELECT is_enabled FROM seats WHERE event_id = :event_id AND id = :seat FOR UPDATE"
 )
@@ -94,7 +90,7 @@ async def plans(resources: Resources) -> dict[str, Any]:
         for name, query in (
             ("availability", SUMMARY.text),
             ("seat_lock", LOCK),
-            ("active", ACTIVE),
+            ("active", ACTIVE_CLAIM.text),
         ):
             raw = (await db.execute(text(PLAN + query), params)).scalar_one()
             report = (json.loads(raw) if isinstance(raw, str) else raw)[0]

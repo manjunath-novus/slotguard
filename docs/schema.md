@@ -152,8 +152,9 @@ It exercises two SQL transactions on separate connections. It does not
 measure throughput or prove the [100-client HTTP scenario](hold-race.md).
 
 The [hold service](holds.md) locks the seat row, checks sale eligibility and
-expires an overdue hold before attempting a replacement. Only a conflict
-on this specific index maps to seat_taken.
+expires an overdue hold before attempting a replacement. A live claim found after locking
+returns seat_taken. If the lookup misses a competing insert, only a conflict
+on this specific index maps to the same error.
 Alembic comparison does not validate trigger logic. Run the lifecycle tests
 after editing migration SQL.
 

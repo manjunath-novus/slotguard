@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from slotguard.core.config import Settings
 from slotguard.db.inventory import Event, Seat, User
@@ -117,7 +118,12 @@ async def test_invalid_inventory(
 
 
 @pytest.mark.parametrize("status", ["HELD", "CONFIRMED"])
-async def test_busy_seat(catalog: Catalog, target: dict[str, str], status: str) -> None:
+async def test_busy_seat(
+    catalog: Catalog,
+    target: dict[str, str],
+    status: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     async with catalog.case.sessions.begin() as db:
         owner = await db.scalar(select(User.id).where(User.email == catalog.case.email))
         row = Reservation(
@@ -128,10 +134,38 @@ async def test_busy_seat(catalog: Catalog, target: dict[str, str], status: str) 
         db.add(row)
         await db.flush()
         row.status = status
+
+    async def unexpected_write(*args: object) -> None:
+        raise AssertionError("A live claim should skip both write attempts")
+
+    monkeypatch.setattr(reservations, "claim", unexpected_write)
+    monkeypatch.setattr(reservations, "expire_due", unexpected_write)
     r = await catalog.case.client.post(
         "reservations", json=target, headers=catalog.headers
     )
     assert r.status_code == 409 and r.json()["code"] == "seat_taken"
+
+
+async def test_index_rejects_duplicate_even_if_lookup_misses(
+    catalog: Catalog, target: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    post = catalog.case.client.post
+    first = await post("reservations", json=target, headers=catalog.headers)
+    assert first.status_code == 201
+
+    async def miss(db: AsyncSession, seat_id: UUID) -> tuple[datetime, None, None]:
+        assert seat_id == UUID(target["seat_id"])
+        now = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+        return now, None, None
+
+    monkeypatch.setattr(reservations, "active_claim", miss)
+    retry = await post("reservations", json=target, headers=catalog.headers)
+    assert retry.status_code == 409 and retry.json()["code"] == "seat_taken"
+    async with catalog.case.sessions() as db:
+        ids = await db.scalars(
+            select(Reservation.id).where(Reservation.seat_id == UUID(target["seat_id"]))
+        )
+        assert ids.all() == [UUID(first.json()["id"])]
 
 
 async def test_deadline_capped_at_show(
