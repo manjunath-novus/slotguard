@@ -39,6 +39,13 @@ against the local stack. The [Locust guide](docs/load-testing.md) explains
 the larger profiles, latency percentiles, expected conflicts, and how the
 runner checks every winning reservation against PostgreSQL.
 
+## Inspect database performance
+
+Run `uv run --locked python scripts/profile_postgres.py` on the migrated local
+database. The [PostgreSQL profiling guide](docs/postgres-performance.md)
+explains how to read the plans, count statements and separate connection
+acquisition from the seat lock query.
+
 ## Race confirmation against cancellation
 
 Run `uv run --locked python scripts/race_resolution.py` on the same local

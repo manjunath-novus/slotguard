@@ -110,6 +110,9 @@ jobs:
       - name: Check Locust outcomes and PostgreSQL winners on a small fixture
         run: uv run --locked --group benchmark python scripts/benchmark.py --profile smoke
 
+      - name: Exercise PostgreSQL plans and verify contended hold outcomes
+        run: uv run --locked python scripts/profile_postgres.py --users 4
+
       - name: Run tests with coverage
         run: |
           uv run --locked pytest \
