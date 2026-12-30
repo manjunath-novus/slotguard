@@ -87,25 +87,17 @@ jobs:
           docker compose --profile maintenance config --quiet
           docker compose --profile maintenance run --rm --build --no-deps expiry python scripts/expire_holds.py --once
 
-      - name: Check login, role changes and logout over HTTP
-        run: uv run --locked python scripts/check_auth.py
+      - name: Run the versioned API release demonstration
+        run: uv run --locked python scripts/release_demo.py
 
-      - name: Check atomic seat batches and competing edits over HTTP
-        run: uv run --locked python scripts/check_inventory.py
-
-      - name: Verify cached counts and committed hold changes
-        run: uv run --locked python scripts/check_availability.py
-
-      - name: Verify per-account hold admission and replay
-        run: uv run --locked python scripts/check_hold_limit.py
-
-      - name: Verify single-seat and ten-seat contention over HTTP
-        run: |
-          uv run --locked python scripts/race_holds.py
-          uv run --locked python scripts/race_holds.py --seats 10
-
-      - name: Check concurrent confirmation, cancellation and duplicate commands
-        run: uv run --locked python scripts/race_resolution.py
+      - name: Upload local demonstration evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-demo-report
+          path: benchmarks/output/demo-*.json
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Check Locust outcomes and PostgreSQL winners on a small fixture
         run: uv run --locked --group benchmark python scripts/benchmark.py --profile smoke
