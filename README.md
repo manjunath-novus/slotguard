@@ -1,365 +1,206 @@
-# SlotGuard
+# SlotGuard — High-Concurrency Reservation Engine
 
 [![SlotGuard CI](https://github.com/manjunath-novus/slotguard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manjunath-novus/slotguard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A high-concurrency reservation engine for managing limited inventory
-under competing requests.
+A concert seat reservation API that lets many customers compete for limited
+inventory while PostgreSQL enforces at most one active claim per seat.
 
-SlotGuard explores transactional consistency, database locking,
-idempotent operations and failure recovery through a concert seat
-reservation system.
+The project demonstrates transactional consistency, concurrency control,
+idempotent commands, restart-safe expiration and measured performance.
+It is designed for reproducible local evaluation. Confirmation simulates a
+booking without charging money or issuing an actual ticket.
 
-## Project status
+## Verified behavior
 
-Under active development.
+| Scenario | Observed result |
+| --- | --- |
+| 100 customers, 1 seat | 1 HTTP 201, 99 HTTP 409, one matching PostgreSQL owner |
+| 100 customers, 10 seats | 10 HTTP 201, 90 HTTP 409, one matching owner per seat |
+| Confirmation against cancellation | One 200, one 409; committed state and timestamp checked |
+| Repeated confirmation or cancellation | Same successful response; no second transition |
+| Redis outage | Live reservation races still verified against PostgreSQL |
+| Worker interrupted before commit | Transaction rolled back; next worker expired the due hold |
 
-FastAPI now checks PostgreSQL and Redis readiness and provides
-request-scoped database sessions. PostgreSQL enforces one active claim per
-concert seat. Administrators manage events and seats. Visitors can browse
-the public seat map. Customers can [hold a seat and inspect their own
-reservation](docs/holds.md). Hold creation supports PostgreSQL-backed
-idempotency keys for safe client retries. A new attempt can reclaim an overdue
-hold.
+The two 100-client [hold races](docs/hold-race.md) verify database rows
+independently of HTTP responses. See [resolution races](docs/resolution.md#reproduce-the-races),
+[expiry recovery](docs/expiry-worker.md#verify-recovery-without-touching-existing-holds)
+and [authentication](docs/authentication.md) for additional tests. An unexpected
+429, 503 or 5xx fails the strict reservation race.
 
-## Race 100 customers for one seat
+## Architecture
 
-With the local API running and migrations applied, run
-`uv run --locked python scripts/race_holds.py`. Expect one 201, 99 conflicts
-and one unexpired hold. A separate PostgreSQL query checks the winning
-account, reservation and seat. See [the race guide](docs/hold-race.md) for
-ten seats, two workers, a Redis outage and measured local results.
+```mermaid
+flowchart TD
+    C["Customers / administrators"] --> A["FastAPI"]
+    A --> S["Services"]
+    S --> R["SQLAlchemy repositories"]
+    R --> P[("PostgreSQL")]
+    S -. "Cache, admission" .-> D[("Redis")]
+    W["Expiry worker"] --> P
+    A --> M["Prometheus metrics"]
+```
 
-## Measure availability and hold contention
+PostgreSQL holds inventory, identities, session digests, reservation history
+and idempotency records. Requests get independent asynchronous sessions.
+Redis provides an optional availability summary cache and per-account hold
+budget. The expiry worker reads deadlines directly from PostgreSQL. It
+can restart without a saved cursor.
 
-Run `uv run --locked --group benchmark python scripts/benchmark.py --profile smoke`
-against the local stack. The [Locust guide](docs/load-testing.md) explains
-the larger profiles, latency percentiles, expected conflicts, and how the
-runner checks every winning reservation against PostgreSQL.
+Read the [architecture and diagrams](docs/architecture.md), [schema reference](docs/schema.md)
+and [architecture decisions](docs/decisions.md) for the precise guarantees.
 
-## Inspect database performance
+## Performance evidence
 
-Run `uv run --locked python scripts/profile_postgres.py` on the migrated local
-database. The [PostgreSQL profiling guide](docs/postgres-performance.md)
-explains how to read the plans, count statements and separate connection
-acquisition from the seat lock query.
+Windows local comparison, 29 December 2026. Each version ran the standard
+Locust profile three times (20 clients, 600 reads and 200 hold attempts per
+run). Figures are medians of per-run metrics.
 
-## Race confirmation against cancellation
+| Metric | Baseline | Optimized | Change |
+| --- | ---: | ---: | ---: |
+| Throughput (requests/s) | 120.72 | 130.51 | +8.11% |
+| Hold p95 (ms) | 329.400 | 255.838 | -22.33% |
+| Hold p99 (ms) | 379.177 | 273.503 | -27.87% |
+| Availability p95 (ms) | 87.783 | 65.500 | -25.38% |
 
-Run `uv run --locked python scripts/race_resolution.py` on the same local
-stack. It verifies opposite commands, duplicate requests, the final owner
-and timestamp in PostgreSQL, and whether the seat can be held again.
-See [the resolution race guide](docs/resolution.md#reproduce-the-races).
+A separate 20-client PostgreSQL service probe on Linux reduced SQL cursor
+executions from 140 to 101 per one-seat burst (27.9%), with 1 winner and
+19 conflicts in each completed burst. The same Linux environment had mixed
+HTTP results, including lower median throughput and two aborted probes.
+These sequential local experiments do not establish a production capacity
+or latency guarantee.
 
-## Release overdue holds
+See [the full analysis](docs/postgres-performance.md),
+[raw Linux comparison](benchmarks/examples/hold-comparison.json) and
+[reproducible workloads](docs/load-testing.md).
 
-After `uv run --locked alembic upgrade head`, start automatic cleanup with
-`docker compose --profile maintenance up -d --build expiry`. The worker
-uses PostgreSQL and runs independently of API traffic. Stop it with
-`docker compose --profile maintenance stop expiry` before running tests
-that seed overdue holds.
-See [the worker guide](docs/expiry-worker.md) for the crash recovery demo,
-one-shot mode and retry record retention.
+## Quick start
 
-## Engineering objectives
+Requirements: Git, Python 3.12, uv, and Docker with Compose (Linux containers).
+From the repository root:
 
-- Prevent double booking under concurrent demand.
-- Enforce reservation correctness through PostgreSQL.
-- Support temporary holds and automatic expiration.
-- Handle duplicate requests safely.
-- Replay successful hold creation using an idempotency key.
-- Recover expired holds through a restart-safe PostgreSQL worker.
-- Preserve booking correctness during Redis outages.
-- Provide reproducible concurrency and performance experiments.
-
-## Technology stack
-
-| Component | Technology |
-|---|---|
-| Language | Python 3.12 |
-| API framework | FastAPI |
-| Validation | Pydantic |
-| Configuration | Pydantic Settings |
-| Application server | Uvicorn |
-| Dependency management | uv |
-| Testing | Pytest, pytest-asyncio, HTTPX |
-
-Docker Compose runs PostgreSQL 17, Redis 7 and the FastAPI service.
-
-The API exposes low-cardinality Prometheus HTTP metrics at `/metrics` for
-local operational inspection. See [Operational metrics](docs/observability.md)
-for metric definitions and deployment limits.
-
-## Getting started
-
-### Prerequisites
-
-- Python 3.12
-- uv
-- Git
-
-### Clone the repository
-
-```bash
+```powershell
 git clone https://github.com/manjunath-novus/slotguard.git
-cd slotguard
-```
-
-### Install dependencies
-
-```bash
+Set-Location slotguard
 uv sync --locked
-```
-
-### Run the local stack
-
-Start Docker Desktop with Linux containers. From the repository root run
-
-```bash
 uv run --locked python scripts/init_env.py
 docker compose config --quiet
-docker compose up --build --wait --wait-timeout 150
-docker compose ps
-docker compose exec -T api id -u
-docker compose exec -T redis redis-cli ping
-docker compose exec -T postgres psql -U slotguard -d slotguard -c "SELECT 1"
-```
-
-The setup script creates a private `.env` or appends only missing credentials.
-Keep the generated credentials with the existing PostgreSQL volume. Changing
-a password in the file alone cannot rotate credentials in an existing cluster.
-The bootstrap PostgreSQL role is for local development only.
-
-Expect three healthy containers, API UID 10001, PONG and a single row.
-Open [Docker liveness](http://127.0.0.1:8010/health/live) or
-[Docker Swagger UI](http://127.0.0.1:8010/docs).
-All published ports bind to loopback. Override API port 8010, PostgreSQL
-port 55432 or Redis port 56379 in `.env` if occupied. Within Compose,
-use `postgres:5432` and `redis:6379`.
-
-`docker compose down` preserves the PostgreSQL volume. Redis is ephemeral.
-For startup issues check `docker compose logs --tail 50 api postgres redis`.
-Avoid posting credentials or expanded Compose configuration in issue reports.
-
-### Run the API directly for hot reload
-
-```bash
-docker compose up -d --wait postgres redis
-uv run --locked uvicorn slotguard.main:create_app --factory --reload
-```
-
-The links below use the host development server on port 8000.
-
-## API documentation
-
-| Endpoint | Purpose |
-|---|---|
-| [Swagger UI](http://127.0.0.1:8000/docs) | Interactive API documentation |
-| [ReDoc](http://127.0.0.1:8000/redoc) | API reference |
-| [OpenAPI](http://127.0.0.1:8000/openapi.json) | API specification |
-| [Liveness](http://127.0.0.1:8000/health/live) | Application health |
-
-### Example request
-
-```http
-GET /health/live
-```
-
-### Example response
-
-```json
-{
-  "status": "ok"
-}
-```
-
-## Concerts
-
-Administrators create future concerts. Anyone can browse upcoming shows or
-look up one event. See [examples and cursor pagination](docs/events.md).
-
-| Method | Path | Access |
-|---|---|---|
-| POST | /api/v1/admin/events | Admin |
-| GET | /api/v1/events | Public |
-| GET | /api/v1/events/{event_id} | Public |
-| POST | /api/v1/admin/events/{event_id}/seats | Admin |
-| PATCH | /api/v1/admin/events/{event_id}/seats/{seat_id} | Admin |
-| GET | /api/v1/events/{event_id}/seats | Public |
-| GET | /api/v1/events/{event_id}/availability | Public |
-| POST | /api/v1/reservations | Signed in |
-| GET | /api/v1/reservations/{reservation_id} | Owner |
-| POST | /api/v1/reservations/{reservation_id}/confirm | Owner |
-| POST | /api/v1/reservations/{reservation_id}/cancel | Owner |
-
-See the [availability cache guide](docs/availability.md) for public counts,
-invalidation and Redis outage tests. The detailed seat map and all seat
-claims still read PostgreSQL. Run the local HTTP demo with
-`uv run --locked python scripts/check_availability.py`.
-
-The [hold rate limit](docs/hold-rate-limit.md) admits 30 attempts per
-account per 60 seconds by default, including retries. Use
-`uv run --locked python scripts/check_hold_limit.py` to demonstrate the 429
-response and verify that a different account still reaches the seat check.
-
-See [resolving a hold](docs/resolution.md) for the retry contract, lock order,
-deadline policy and seat availability after cancellation.
-Use the optional [Idempotency-Key header](docs/holds.md#idempotent-hold-retries)
-to recover the original response when a hold request times out.
-
-Read the [seat API guide](docs/events.md#seat-inventory). With the local
-stack running and migrated, run `uv run --locked python scripts/check_inventory.py`
-to create a synthetic show, submit competing edits and verify the stored
-rows. The script removes its test data on exit.
-
-## Accounts
-
-Run migrations first. See [account rules, examples and limitations](docs/authentication.md).
-
-| Route | Access | Success |
-|---|---|---|
-| POST /api/v1/auth/register | Public | 201, regular user |
-| POST /api/v1/auth/login | Public | 200, bearer token |
-| GET /api/v1/auth/me | Signed in | 200, current account |
-| POST /api/v1/auth/logout | Signed in | 204, current session revoked |
-| GET /api/v1/admin/inventory/summary | Admin | 200, total and enabled seats |
-
-Run `uv run --locked python scripts/check_auth.py` against the local Compose
-API after startup and migration. It uses and removes a synthetic account.
-
-## Readiness and database setup
-
-The API owns one SQLAlchemy async engine per process using asyncpg. Each request
-gets a separate session. Services control transactions with `async with session.begin()`.
-With the default pool size of 5 and overflow limit of 5, each API process can
-borrow up to 10 connections. Allow extra capacity for workers and migrations.
-The app disposes both client pools on shutdown.
-
-| PostgreSQL | Redis | GET /health/ready | Status |
-|---|---|---|---|
-| Up | Up | 200 | ready |
-| Up | Down | 200 | degraded |
-| Down | Either | 503 | unavailable |
-
-The probes run concurrently with a two-second default timeout.
-Liveness remains independent. The API does not apply migrations on startup.
-Run Alembic on the host with the Compose database running.
-
-```bash
+docker compose up -d --build --wait postgres redis api
 uv run --locked alembic upgrade head
 uv run --locked alembic current
 uv run --locked alembic check
+Invoke-RestMethod http://127.0.0.1:8010/health/ready
 ```
 
-Revision `0001_inventory` creates users, events and assigned seats.
-Revision `0002_reservations` adds reservation history and a partial unique index.
-Revision `0003_access_sessions` adds expiring access sessions.
-Revision `0004_seat_version` versions edits and protects active reservations.
-Revision `0005_idempotency_keys` stores successful hold responses for replay.
-Read the [schema notes](docs/schema.md) before changing these tables.
-Apply migrations before running integration tests, including on a fresh volume.
+The bootstrap creates private local credentials in `.env`. Keep these with
+the existing database volume. Do not commit the file. Migrations must run
+explicitly before using reservation endpoints. All published ports bind to
+loopback. If occupied, override the API, database and Redis ports in `.env`
+(defaults 8010, 55432 and 56379). Pass the chosen API port to demo scripts.
 
-## Running tests
+- [Swagger UI](http://127.0.0.1:8010/docs) and [OpenAPI JSON](http://127.0.0.1:8010/openapi.json)
+- [Readiness](http://127.0.0.1:8010/health/ready) and [metrics](http://127.0.0.1:8010/metrics)
 
-Start the services first with `docker compose up -d --wait postgres redis`.
-Use a dedicated development environment. The rollback test uses a PostgreSQL
-temporary table. Outage tests connect to closed ports without stopping containers.
-To run the offline subset use `uv run pytest -m "not services"`.
+For a host API with hot reload, start only PostgreSQL and Redis, apply
+migrations, then run `uv run --locked uvicorn slotguard.main:create_app --factory --reload --port 8010`.
+Stop a competing Compose API first. Stop the stack with `docker compose down`;
+this preserves the PostgreSQL volume.
 
-Run the complete test suite:
+## Reproduce the core demonstration
 
-```bash
-uv run pytest -v
+Use a dedicated local database with the default settings. Keep the optional
+expiry poller and other load tests idle.
+
+```powershell
+uv run --locked python scripts/check_auth.py
+uv run --locked python scripts/check_inventory.py
+uv run --locked python scripts/race_holds.py --seats 1
+uv run --locked python scripts/race_holds.py --seats 10
+uv run --locked python scripts/race_resolution.py
+uv run --locked python scripts/check_availability.py
+uv run --locked python scripts/check_hold_limit.py
+uv run --locked pytest -vs tests/integration/test_expiration_worker.py::test_worker_process_restart_before_commit
 ```
 
-Run unit tests:
+The checks create and remove synthetic fixtures. A hard process stop can
+leave data. For deliberate Redis outages, worker use and debugging, see
+[the operations guide](docs/operations.md).
 
-```bash
-uv run pytest tests/unit -v
+## API surface
+
+Default prefix is `/api/v1`. Protected routes use
+`Authorization: Bearer <token>`. To explore manually, provision a local
+administrator with `uv run --locked python scripts/create_local_admin.py`
+and follow the registration, login and inventory examples in the linked
+guides.
+
+| Method | Route after /api/v1 | Access |
+| --- | --- | --- |
+| POST | /auth/register, /auth/login | Public |
+| GET | /auth/me | Signed in |
+| POST | /auth/logout | Signed in |
+| GET | /admin/inventory/summary | Admin |
+| POST | /admin/events | Admin |
+| GET | /events, /events/{event_id} | Public |
+| POST | /admin/events/{event_id}/seats | Admin |
+| PATCH | /admin/events/{event_id}/seats/{seat_id} | Admin |
+| GET | /events/{event_id}/seats, /events/{event_id}/availability | Public |
+| POST | /reservations | Signed in |
+| GET | /reservations/{reservation_id} | Owner |
+| POST | /reservations/{reservation_id}/confirm | Owner |
+| POST | /reservations/{reservation_id}/cancel | Owner |
+
+Operational routes `/health/live`, `/health/ready` and `/metrics` are
+outside the versioned prefix. The two health routes are documented in Swagger.
+Expected application errors use a JSON code and message. A successful hold
+can be replayed with the same `Idempotency-Key` and request body within the
+retention window. Check current state with GET after an uncertain response.
+
+## Engineering and testing
+
+Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy 2 async, asyncpg, Alembic,
+PostgreSQL 17, Redis 7, Argon2id, Prometheus client, uv, Docker Compose,
+pytest, Ruff, mypy, Locust and GitHub Actions.
+
+```powershell
+uv run --locked pre-commit run --all-files
+uv run --locked pytest --cov=slotguard --cov-report=term-missing
+uv run --locked pytest -m concurrency -v
+uv run --locked --group benchmark python scripts/benchmark.py --profile standard --repeat 3
+uv run --locked python scripts/profile_postgres.py
 ```
 
-Run integration tests:
+Tests requiring real services run on PostgreSQL and Redis. Offline tests
+use `uv run --locked pytest -m "not services"`. The CI coverage floor is 85%.
+A Day 11 local Linux run passed 199 tests at 98.16% coverage. Use the current
+CI result for the latest code. Reports are stored in ignored local output
+directories.
 
-```bash
-uv run pytest -m integration -v
-```
+## Design documentation
 
-### Two writers competing for a seat
+| Guide | Topic |
+| --- | --- |
+| [Architecture](docs/architecture.md) | ER diagram, lifecycle and concurrency sequence |
+| [Decisions](docs/decisions.md) | ADRs and alternatives |
+| [Schema](docs/schema.md) | Constraints, indexes, migration revisions |
+| [Authentication](docs/authentication.md) | Tokens, hashing and roles |
+| [Event inventory](docs/events.md) | Cursor pagination, atomic batches and version checks |
+| [Hold API](docs/holds.md) | Seat locks, deadlines and idempotency |
+| [Resolution](docs/resolution.md) | Retry-safe confirmation and cancellation |
+| [Expiry worker](docs/expiry-worker.md) | Batches, skip-locked, crash recovery |
+| [Availability](docs/availability.md) / [rate limiting](docs/hold-rate-limit.md) | Redis behavior and fallback |
+| [Observability](docs/observability.md) / [operations](docs/operations.md) | Health, metrics and failure recovery |
+| [Load testing](docs/load-testing.md) / [performance](docs/postgres-performance.md) | Verified benchmarks and query analysis |
 
-Run against a migrated local development database. The fixture commits two
-synthetic users and a seat, then removes its rows after the test. Use an
-isolated test database. A hard stop can leave synthetic rows behind.
+## Scope and next steps
 
-```bash
-uv run --locked pytest tests/integration/test_seat_race.py -v
-```
+The application supports assigned concert seats, one seat per hold. Confirmed
+bookings are terminal. Payments, refunds, multi-seat atomic orders, public
+deployment, account recovery and distributed metric aggregation are outside
+the current scope. The [architecture guide](docs/architecture.md#deployment-limits)
+describes remaining security, availability and scaling work.
 
-In the competing hold cases, the second insert waits on the first. PostgreSQL rejects it if the first
-writer commits, and accepts it if the first rolls back. A separate session
-checks the committed owner. Two other cases race a hold against disabling
-the seat and verify the database constraint in both orders. These tests use
-separate SQL connections and no HTTP traffic.
-See [the transaction sequence](docs/schema.md#two-writers).
-
-## Code quality
-
-SlotGuard uses automated development checks to maintain
-consistent and reproducible engineering standards.
-
-| Tool | Responsibility |
-|---|---|
-| Ruff | Linting and formatting |
-| mypy | Strict static type checking |
-| pytest | Automated testing |
-| pytest-cov | Statement and branch coverage |
-| pre-commit | Local Git hooks |
-| GitHub Actions | Continuous integration |
-
-The configured minimum overall test coverage is 85%.
-
-### Run quality checks
-
-```bash
-uv run pre-commit run --all-files
-```
-
-### Generate a coverage report
-
-```bash
-uv run pytest --cov=slotguard --cov-report=term-missing --cov-report=html
-```
-
-The generated HTML report is available at `htmlcov/index.html`.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup,
-branch conventions, testing standards and pull request guidelines.
-
-## Development roadmap
-
-- [x] Application foundation
-- [x] Typed configuration
-- [x] Structured logging
-- [x] Liveness endpoint
-- [x] Initial automated tests
-- [x] Continuous integration and code quality
-- [x] PostgreSQL connection pool and Alembic environment
-- [x] Persistent reservation records
-- [x] Authentication and role-based access
-- [x] Event creation and browsing
-- [x] Seat inventory and availability
-- [x] Transactional seat holds and owner lookup
-- [x] Confirmation and cancellation of temporary holds
-- [x] Reservation expiration and worker restart recovery
-- [x] Idempotent hold creation with response replay
-- [x] Redis availability summaries and invalidation
-- [x] Per-account hold rate limiting with degraded mode
-- [x] Concurrent hold verification over HTTP
-- [x] [Controlled local load tests](docs/load-testing.md)
-
-## License
-
-Distributed under the [MIT License](LICENSE).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development standards. Distributed
+under the [MIT License](LICENSE).

@@ -140,9 +140,9 @@ Each run served 600 reads and 200 hold attempts with 20 verified winners,
 separate invocations. The candidate used --repeat 3. These were sequential
 measurements with variable host load and Redis bypass counts. One baseline
 run overlapped other diagnostics. Candidate hold p95 ranged from 1825 to
-5631 ms. The lower median throughput and higher median p95 deserve another
-comparison on an idle machine before merging. There is no demonstrated
-end-to-end speedup. Alternate versions and retain failures in future trials.
+5631 ms. The lower median throughput and higher median p95 motivated a separate
+Windows comparison. The Linux measurements do not demonstrate an
+end-to-end speedup in that environment. Alternate versions and retain failures in future trials.
 
 ## Windows local benchmark comparison
 
