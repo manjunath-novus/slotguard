@@ -128,6 +128,10 @@ The checks create and remove synthetic fixtures. A hard process stop can
 leave data. For deliberate Redis outages, worker use and debugging, see
 [the operations guide](docs/operations.md).
 
+For a single version-aware acceptance run, use
+`uv run --locked python scripts/release_demo.py`. See the
+[release guide](docs/release.md) for the outage rehearsal and release gate.
+
 ## API surface
 
 Default prefix is `/api/v1`. Protected routes use
@@ -182,6 +186,7 @@ directories.
 
 | Guide | Topic |
 | --- | --- |
+| [Release](docs/release.md) / [changelog](CHANGELOG.md) | Acceptance checklist and release history |
 | [Architecture](docs/architecture.md) | ER diagram, lifecycle and concurrency sequence |
 | [Decisions](docs/decisions.md) | ADRs and alternatives |
 | [Schema](docs/schema.md) | Constraints, indexes, migration revisions |
