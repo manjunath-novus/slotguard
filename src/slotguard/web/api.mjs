@@ -27,14 +27,16 @@ export function makeApi(prefix, fetcher = globalThis.fetch.bind(globalThis)) {
       if (body !== undefined) requestHeaders['Content-Type'] = 'application/json';
       if (sentToken) requestHeaders.Authorization = 'Bearer ' + sentToken;
       let response;
+      const timeout = AbortSignal.timeout(30000);
+      const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
       try {
         response = await fetcher(prefix + path, {
-          method, headers: requestHeaders, signal, cache: 'no-store',
+          method, headers: requestHeaders, signal: requestSignal, cache: 'no-store',
           credentials: 'same-origin', redirect: 'error',
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         });
       } catch (error) {
-        if (error.name === 'AbortError') throw error;
+        if (signal?.aborted) throw error;
         throw new ApiError(0, 'Connection interrupted. Check the API and try again.');
       }
       let data = null;
