@@ -11,7 +11,14 @@ async def test_browser_assets(client: AsyncClient) -> None:
     assert page.status_code == 200
     assert "SlotGuard" in page.text
     assert "text/html" in page.headers["content-type"]
-    for asset in ("style.css", "app.mjs", "api.mjs", "ui.mjs", "arena.webp"):
+    for asset in (
+        "style.css",
+        "app.mjs",
+        "api.mjs",
+        "ui.mjs",
+        "booking.mjs",
+        "arena.webp",
+    ):
         assert (await client.get(f"/app/{asset}")).status_code == 200
     assert (await client.get("/app/config.json")).json() == {"apiPrefix": "/api/v1"}
     assert (await client.get("/app/nonexistent")).status_code == 404

@@ -100,7 +100,7 @@ explicitly before using reservation endpoints. All published ports bind to
 loopback. If occupied, override the API, database and Redis ports in `.env`
 (defaults 8010, 55432 and 56379). Pass the chosen API port to demo scripts.
 
-- [Concert booking web interface](http://127.0.0.1:8010/app/) — browse concerts and sign in.
+- [Concert booking web interface](http://127.0.0.1:8010/app/) — browse concerts, sign in and reserve, confirm or release seats. See [browser guide](docs/frontend.md).
 - [Swagger UI](http://127.0.0.1:8010/docs) and [OpenAPI JSON](http://127.0.0.1:8010/openapi.json)
 - [Readiness](http://127.0.0.1:8010/health/ready) and [metrics](http://127.0.0.1:8010/metrics)
 

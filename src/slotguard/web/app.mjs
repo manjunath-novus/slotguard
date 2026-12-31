@@ -1,5 +1,6 @@
 import { makeApi, query } from './api.mjs';
 import { escape as e, isUuid, route, dateParts, filterEvents } from './ui.mjs';
+import { beginAttempt, remainingSeconds, clock, terminal, retryable, seatGroups } from './booking.mjs';
 
 const $ = id => document.getElementById(id);
 const view = $('view');
@@ -16,6 +17,13 @@ let toastTimer;
 let events = [];
 let nextCursor = null;
 let loadingEvents = false;
+// Reservation IDs and idempotency keys are scoped to this in-memory session.
+let pending = null;
+let reservation = null;
+let commandBusy = false;
+let bookingView = null;
+let bookingMessage = '';
+let bookingTimer = null;
 
 const button = (label, id, css = '') => '<button type="button" id="' + id + '" class="button ' + css + '">' + label + '</button>';
 function toast(message) {
@@ -35,6 +43,11 @@ function stateMessage(message, action = '') {
 }
 function renderAccount() {
   const root = $('account');
+  const nav = $('reservation-link');
+  const context = pending || reservation;
+  nav.hidden = !account || !context;
+  if (context) nav.href = '#/events/' + context.eventId;
+
   if (!account) {
     root.innerHTML = button('Sign in', 'sign-in', 'ghost') + button('Join now ↗', 'join', 'primary');
     listen('sign-in', () => openAuth('login'));
@@ -43,6 +56,7 @@ function renderAccount() {
   }
   root.innerHTML = '<span class="account-label" title="' + e(account.email) + '">' + e(account.email) +
     '</span><span class="role">' + e(account.role) + '</span>' + button('Sign out', 'sign-out', 'ghost');
+  $('sign-out').disabled = commandBusy;
   listen('sign-out', signOut);
 }
 function clearSession(message) {
@@ -50,15 +64,23 @@ function clearSession(message) {
   clearTimeout(sessionTimer);
   api.setToken(null);
   account = null;
+  pending = null;
+  reservation = null;
+  commandBusy = false;
+  bookingMessage = '';
   renderAccount();
+  bookingView?.sync();
   if (message) toast(message);
 }
 async function signOut() {
+  if (commandBusy) return;
   const current = authGeneration;
+  commandBusy = true;
   $('sign-out').disabled = true;
+  bookingView?.sync();
   try {
     await api.call('/auth/logout', { method: 'POST', auth: true });
-    if (current === authGeneration) clearSession('Signed out.');
+    if (current === authGeneration) clearSession(reservation?.data.status === 'HELD' || pending ? 'Signed out. Any outstanding hold remains subject to its server deadline.' : 'Signed out.');
   } catch (error) {
     if (current === authGeneration) clearSession('Signed out locally. Server revocation could not be verified.');
   }
@@ -121,6 +143,7 @@ $('auth-form').addEventListener('submit', async event => {
       if (current === authGeneration) clearSession('Your session expired. Sign in again.');
     }, token.expires_in * 1000);
     renderAccount();
+    bookingView?.sync();
     dialog.close();
     toast(mode === 'register' ? 'Account created. You’re signed in.' : 'You’re signed in.');
   } catch (error) {
@@ -213,8 +236,13 @@ async function detail(id, generation, signal) {
       e(event.title) + '</h1><p class="event-meta">⌖ ' + e(event.venue) + '</p><p class="event-meta">◷ ' + e(date.full) +
       '</p></div><div class="date-tile"><span>' + e(date.month) + '</span><b>' + e(date.day) + '</b></div></div>' +
       '<div class="section-card"><div class="section-head"><div><h2>Seat availability</h2><p class="muted">Current inventory snapshot</p></div>' +
-      button('Refresh ↻', 'refresh-summary', 'ghost') + '</div><div id="summary"><p class="loading">Loading availability…</p></div></div></section>';
+      button('Refresh ↻', 'refresh-summary', 'ghost') + '</div><div id="summary"><p class="loading">Loading availability…</p></div></div>' +
+      '<div class="booking-layout"><section class="section-card seat-section" aria-labelledby="seat-heading"><div class="section-head"><div><h2 id="seat-heading">Choose your seat</h2><p class="muted">Select one available seat</p></div>' +
+      button('Refresh ↻', 'refresh-seats', 'ghost') + '</div><div class="legend"><span><i class="available"></i>Available</span><span><i class="selected"></i>Selected</span><span><i class="held"></i>Held</span><span><i class="confirmed"></i>Booked</span><span><i class="disabled"></i>Unavailable</span></div>' +
+      '<div class="stage"><span>STAGE / FRONT</span></div><div id="seat-results"><p class="loading">Loading seats…</p></div><div id="seat-error" class="message error" hidden role="alert"></div><div class="load-row"><button class="button" id="load-seats" hidden>Load more seats</button></div><p class="subtle">Seat labels are supplied by the venue. This is a selection grid, not a physical floor plan.</p></section>' +
+      '<aside class="section-card booking-sidebar" id="booking-sidebar" aria-label="Your reservation"></aside></div></section>';
     async function update() {
+      if ($('refresh-summary').disabled) return;
       $('refresh-summary').disabled = true;
       try {
         const { data } = await api.call('/events/' + id + '/availability', { signal });
@@ -226,6 +254,7 @@ async function detail(id, generation, signal) {
       }
     }
     listen('refresh-summary', update);
+    mountBooking(event, generation, signal, update);
     await update();
   } catch (error) {
     if (generation !== pageGeneration || error.name === 'AbortError') return;
@@ -233,7 +262,264 @@ async function detail(id, generation, signal) {
     listen('retry', renderRoute);
   }
 }
+function mountBooking(event, generation, signal, refreshSummary) {
+  let seats = [];
+  let nextAfter = null;
+  let selected = null;
+  let loading = false;
+  let refreshed = false;
+  const current = () => generation === pageGeneration;
+
+  function renderSeats() {
+    if (!current()) return;
+    const locked = commandBusy || Boolean(pending) ||
+      Boolean(reservation && (!terminal(reservation.data.status) || reservation.eventId === event.id));
+    const groups = seatGroups(seats);
+    $('seat-results').innerHTML = seats.length ? [...groups].map(([row, members]) =>
+      '<div class="seat-row"><div class="row-label">' + e(row) + '</div><div class="seat-grid">' +
+      members.filter(seat => isUuid(seat.id)).map(seat => {
+        const state = ['AVAILABLE', 'HELD', 'CONFIRMED', 'DISABLED'].includes(seat.state) ? seat.state : 'DISABLED';
+        const chosen = selected?.id === seat.id;
+        const own = reservation?.eventId === event.id && reservation?.seatId === seat.id &&
+          ['HELD', 'CONFIRMED'].includes(reservation.data.status);
+        return '<button type="button" class="seat ' + state.toLowerCase() + (chosen ? ' selected' : '') +
+          (own ? ' own' : '') + '" data-seat="' + e(seat.id) + '" aria-pressed="' + chosen +
+          '" aria-label="Seat ' + e(seat.label) + ', ' + (own ? 'your reservation, ' : '') + e(state.toLowerCase()) +
+          '" ' + ((state !== 'AVAILABLE' || locked || loading) ? 'disabled' : '') + '>' + e(seat.label) + '</button>';
+      }).join('') + '</div></div>').join('') : loading ? '<p class="loading">Loading seats…</p>' :
+      stateMessage('No seats listed', 'This concert does not have seats available to select yet.');
+    $('load-seats').hidden = !nextAfter;
+    $('load-seats').disabled = loading;
+    $('load-seats').textContent = loading ? 'Loading…' : 'Load more seats';
+    $('refresh-seats').disabled = loading;
+    for (const seatButton of $('seat-results').querySelectorAll('[data-seat]')) {
+      seatButton.addEventListener('click', () => {
+        const seat = seats.find(item => item.id === seatButton.dataset.seat);
+        if (!seat || seat.state !== 'AVAILABLE' || locked) return;
+        selected = seat;
+        bookingMessage = '';
+        renderSeats();
+        renderSidebar();
+        $('seat-results').querySelector('[data-seat="' + seat.id + '"]')?.focus();
+      });
+    }
+  }
+
+  async function loadSeats(reset) {
+    if (loading || !current()) return;
+    loading = true;
+    $('seat-error').hidden = true;
+    if (reset) {
+      // Retain selection only when its current page is successfully refreshed.
+      seats = [];
+      nextAfter = null;
+    }
+    renderSeats();
+    try {
+      const { data } = await api.call(query('/events/' + event.id + '/seats', { limit: 100, after: nextAfter }), { signal });
+      if (!current()) return;
+      const known = new Set(seats.map(seat => seat.id));
+      seats.push(...data.items.filter(seat => !known.has(seat.id)));
+      nextAfter = data.next_after;
+      if (selected && !seats.some(seat => seat.id === selected.id && seat.state === 'AVAILABLE')) {
+        selected = null;
+      }
+      refreshed = true;
+    } catch (error) {
+      if (current() && error.name !== 'AbortError') {
+        $('seat-error').textContent = error.message;
+        $('seat-error').hidden = false;
+        if (reset) selected = null;
+      }
+    } finally {
+      if (current()) {
+        loading = false;
+        renderSeats();
+        renderSidebar();
+      }
+    }
+  }
+
+  function statusNotice() {
+    return bookingMessage ? '<p class="message" role="status">' + e(bookingMessage) + '</p>' : '';
+  }
+  function renderSidebar() {
+    if (!current()) return;
+    const sidebar = $('booking-sidebar');
+    const other = pending || (reservation && !terminal(reservation.data.status) ? reservation : null);
+    if (other && other.eventId !== event.id) {
+      sidebar.innerHTML = '<h2>Your reservation</h2><p class="muted">Finish your current reservation before starting another.</p>' +
+        '<p class="booking-event">' + e(other.eventTitle) + '</p><a class="button primary block" href="#/events/' +
+        e(other.eventId) + '">View current reservation ↗</a>';
+      return;
+    }
+
+    if (!pending && reservation?.eventId === event.id) {
+      const { data } = reservation;
+      const held = data.status === 'HELD';
+      const done = terminal(data.status);
+      const heading = { HELD: 'Seat is held', CONFIRMED: 'Reservation confirmed', CANCELLED: 'Hold cancelled', EXPIRED: 'Hold expired' }[data.status] || 'Reservation status';
+      sidebar.innerHTML = '<p class="eyebrow">Your reservation</p><h2>' + e(heading) + '</h2><p class="muted">' + e(event.title) + '</p>' +
+        '<div class="booking-seat"><span>Seat</span><b>' + e(reservation.seatLabel) + '</b><span class="status-pill ' + e(data.status.toLowerCase()) + '">' + e(data.status) + '</span></div>' +
+        (held ? '<div class="timer-panel"><span>Time remaining</span><strong id="hold-clock" aria-live="off">--:--</strong><p id="deadline-note" class="subtle">Server deadline: ' + e(dateParts(data.expires_at).full) + '</p></div>' :
+          '<p class="terminal-description">' + (data.status === 'CONFIRMED' ? 'Your seat is booked. No payment is required in this local demonstration.' : 'This reservation is closed. You can select another available seat.') + '</p>') +
+        '<div class="reservation-id"><span>Reservation reference</span><code>' + e(data.id) + '</code></div>' + statusNotice() +
+        (held ? button('Confirm reservation ↗', 'confirm', 'primary block') + button('Cancel hold', 'cancel-hold', 'block') : '') +
+        button('Check reservation status ↻', 'check-reservation', 'ghost block') +
+        (done ? button('Choose another seat', 'new-reservation', 'block') : '');
+      for (const id of ['confirm', 'cancel-hold', 'check-reservation', 'new-reservation']) if ($(id)) $(id).disabled = commandBusy;
+      listen('confirm', () => resolve('confirm'));
+      listen('cancel-hold', () => resolve('cancel'));
+      listen('check-reservation', () => resolve(null));
+      listen('new-reservation', () => {
+        if (commandBusy) return;
+        reservation = null;
+        bookingMessage = '';
+        selected = null;
+        renderAccount();
+        sync();
+        loadSeats(true);
+        refreshSummary();
+      });
+      tick();
+      return;
+    }
+
+    if (pending?.eventId === event.id) {
+      sidebar.innerHTML = '<p class="eyebrow">Your reservation</p><h2>Hold request pending</h2><div class="booking-seat"><span>Seat</span><b>' +
+        e(pending.seatLabel) + '</b></div><p class="muted">If the response was interrupted, retrying uses the same request key to avoid a second reservation.</p>' +
+        statusNotice() + button(commandBusy ? 'Sending request…' : 'Retry hold request ↗', 'retry-hold', 'primary block');
+      $('retry-hold').disabled = commandBusy || !account;
+      listen('retry-hold', () => hold(true));
+      return;
+    }
+
+    sidebar.innerHTML = '<p class="eyebrow">Your selection</p><h2>' + (selected ? 'Great spot.' : 'Make it yours.') + '</h2><p class="muted">' + e(event.title) +
+      '</p><div class="booking-seat"><span>Selected seat</span><b>' + e(selected?.label || '—') +
+      '</b></div><p class="muted">A temporary hold reserves your seat for a limited time. Confirm before the server deadline.</p>' +
+      statusNotice() + button(account ? 'Hold seat ↗' : 'Sign in to reserve ↗', 'hold-seat', 'primary block') +
+      '<p class="booking-footnote">No payment integration. Your seat is secured only after a successful server response.</p>';
+    $('hold-seat').disabled = commandBusy || (account && (!selected || !refreshed || loading));
+    listen('hold-seat', () => account ? hold(false) : openAuth('login'));
+  }
+
+  function tick() {
+    if (!current() || reservation?.eventId !== event.id || reservation.data.status !== 'HELD') return;
+    const seconds = remainingSeconds(reservation.data.expires_at);
+    if ($('hold-clock')) $('hold-clock').textContent = clock(seconds);
+    if ($('deadline-note')) {
+      $('deadline-note').textContent = seconds === 0 ?
+        'Local countdown reached zero. Check status; the server decides whether the hold expired.' :
+        'Server deadline: ' + dateParts(reservation.data.expires_at).full;
+    }
+    // The local clock is advisory. The server still validates the deadline.
+    if ($('confirm')) $('confirm').disabled = commandBusy || seconds === 0;
+  }
+
+  function sync() {
+    if (!current()) return;
+    renderSeats();
+    renderSidebar();
+  }
+  function updateViews(refresh = false) {
+    renderAccount();
+    bookingView?.sync();
+    if (refresh) bookingView?.refresh();
+  }
+
+  async function hold(retry) {
+    if (commandBusy || !account || (reservation && !terminal(reservation.data.status))) return;
+    if (!retry && (!selected || pending || loading)) return;
+    if (retry && pending?.eventId !== event.id) return;
+    if (!retry) pending = beginAttempt(null, event, selected);
+    const attempt = pending;
+    const ownerGeneration = authGeneration;
+    commandBusy = true;
+    bookingMessage = '';
+    updateViews();
+    try {
+      const result = await api.call('/reservations', {
+        auth: true, method: 'POST', body: { event_id: attempt.eventId, seat_id: attempt.seatId },
+        headers: { 'Idempotency-Key': attempt.key },
+      });
+      if (ownerGeneration !== authGeneration) return;
+      // Replays return the original hold response, not necessarily current status.
+      // Do not present a replay as live unless we can read its current state.
+      let data = result.data;
+      if (result.headers.get('Idempotency-Replayed') === 'true') {
+        const currentRecord = await api.call('/reservations/' + data.id, { auth: true });
+        data = currentRecord.data;
+      }
+      if (ownerGeneration !== authGeneration) return;
+      reservation = { ...attempt, data };
+      pending = null;
+      selected = null;
+      toast(data.status === 'HELD' ? 'Seat held. Confirm before it expires.' : 'Reservation status recovered.');
+    } catch (error) {
+      if (ownerGeneration !== authGeneration) return;
+      // As long as a failure is ambiguous or rate limited, do not generate another key.
+      if (retryable(error.status) || error.status === undefined) {
+        bookingMessage = error.message + (error.retryAfter ? ' Retry after ' + error.retryAfter + ' seconds.' : '');
+      } else {
+        pending = null;
+        selected = null;
+        bookingMessage = error.message;
+      }
+    } finally {
+      if (ownerGeneration === authGeneration) {
+        commandBusy = false;
+        updateViews(true);
+      }
+    }
+  }
+
+  async function resolve(action) {
+    if (commandBusy || !account || reservation?.eventId !== event.id) return;
+    if (action && reservation.data.status !== 'HELD') return;
+    if (action === 'confirm' && remainingSeconds(reservation.data.expires_at) === 0) return;
+    const ownerGeneration = authGeneration;
+    const record = reservation;
+    commandBusy = true;
+    bookingMessage = '';
+    updateViews();
+    const path = '/reservations/' + record.data.id;
+    try {
+      const result = await api.call(path + (action ? '/' + action : ''), { auth: true, method: action ? 'POST' : 'GET' });
+      if (ownerGeneration !== authGeneration) return;
+      reservation = { ...record, data: result.data };
+      if (action) toast(result.data.status === 'CONFIRMED' ? 'Reservation confirmed.' : 'Reservation updated.');
+      else bookingMessage = 'Reservation status checked.';
+    } catch (error) {
+      if (ownerGeneration !== authGeneration) return;
+      bookingMessage = error.message;
+      // A resolution conflict can commit expiration. Re-read the authoritative row.
+      if (action) {
+        try {
+          const { data } = await api.call(path, { auth: true });
+          if (ownerGeneration === authGeneration) reservation = { ...record, data };
+        } catch {
+          if (ownerGeneration === authGeneration) bookingMessage += ' Current state could not be verified. Check status again.';
+        }
+      }
+    } finally {
+      if (ownerGeneration === authGeneration) {
+        commandBusy = false;
+        updateViews(true);
+      }
+    }
+  }
+
+  bookingView = { sync, refresh: () => { loadSeats(true); refreshSummary(); } };
+  listen('refresh-seats', () => { loadSeats(true); refreshSummary(); });
+  listen('load-seats', () => loadSeats(false));
+  bookingTimer = setInterval(tick, 1000);
+  sync();
+  loadSeats(true);
+}
+
 function renderRoute() {
+  bookingView = null;
+  clearInterval(bookingTimer);
   pageAbort?.abort();
   pageAbort = new AbortController();
   const generation = ++pageGeneration;

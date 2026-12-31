@@ -78,6 +78,10 @@ jobs:
           docker compose exec -T redis redis-cli ping | grep -qx PONG
           docker compose exec -T postgres psql -U slotguard -d slotguard -c "SELECT 1"
           curl --fail --silent --show-error http://127.0.0.1:8010/health/live
+          curl -fsS http://127.0.0.1:8010/app/ | grep -q 'SlotGuard'
+          for asset in config.json app.mjs api.mjs ui.mjs booking.mjs style.css arena.webp; do
+            curl -fsS "http://127.0.0.1:8010/app/$asset" -o /dev/null
+          done
 
       - name: Verify readiness and migrations
         run: |
