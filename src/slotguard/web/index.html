@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Discover concerts and reserve your seat with SlotGuard.">
+  <title>SlotGuard — Live experiences</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="shell header-inner">
+      <a href="#/" class="brand" aria-label="SlotGuard home"><span class="mark" aria-hidden="true">S<span>·</span></span>slot<span>guard</span><small>LIVE</small></a>
+      <nav aria-label="Main navigation"><a href="#/" class="nav-link" id="discover">Discover</a></nav>
+      <div id="account" class="account"></div>
+    </div>
+  </header>
+  <main id="main" class="shell" tabindex="-1">
+    <section id="view" aria-live="polite"><p class="loading">Loading SlotGuard…</p></section>
+  </main>
+  <footer class="footer shell"><a href="#/" class="brand footer-brand"><span class="mark">S<span>·</span></span>slot<span>guard</span></a><p>Live experiences. Reserved with confidence.</p><a href="/docs">API documentation ↗</a></footer>
+  <dialog id="auth-dialog" aria-labelledby="auth-title">
+    <form id="auth-form">
+      <div class="dialog-top"><span class="mark" aria-hidden="true">S<span>·</span></span><button type="button" class="close" id="close-auth" aria-label="Close dialog">×</button></div>
+      <h2 id="auth-title">Welcome back.</h2>
+      <p id="auth-description" class="muted">Sign in to reserve your spot.</p>
+      <div class="form-switch"><button type="button" id="login-tab" class="active">Sign in</button><button type="button" id="register-tab">Create account</button></div>
+      <label for="email">Email address</label><input id="email" type="email" name="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">
+      <label for="password">Password</label><input id="password" type="password" name="password" maxlength="128" autocomplete="current-password" required>
+      <p id="password-hint" class="field-hint" hidden>Use a passphrase of at least 15 characters.</p>
+      <p id="auth-error" class="message error" role="alert" hidden></p>
+      <button type="submit" class="button primary block" id="auth-submit">Sign in <span aria-hidden="true">↗</span></button>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
