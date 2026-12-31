@@ -4,8 +4,11 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
+from pathlib import Path
 
 from fastapi import FastAPI, Response
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import generate_latest
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
 
@@ -88,5 +91,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(events_router, prefix=settings.api_v1_prefix)
     app.include_router(seats_router, prefix=settings.api_v1_prefix)
     app.include_router(reservations_router, prefix=settings.api_v1_prefix)
+
+    @app.get("/", include_in_schema=False)
+    async def browser_home() -> RedirectResponse:
+        return RedirectResponse(url="/app/")
+
+    @app.get("/app/config.json", include_in_schema=False)
+    async def browser_config() -> dict[str, str]:
+        return {"apiPrefix": settings.api_v1_prefix}
+
+    app.mount(
+        "/app",
+        StaticFiles(directory=Path(__file__).with_name("web"), html=True),
+        name="web",
+    )
 
     return app

@@ -66,6 +66,9 @@ jobs:
       - name: Run strict type checking
         run: uv run --locked mypy src
 
+      - name: Test browser modules
+        run: node --test tests/web/*.test.mjs
+
       - name: Build and smoke-test the local stack
         run: |
           uv run --locked python scripts/init_env.py

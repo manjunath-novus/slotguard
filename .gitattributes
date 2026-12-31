@@ -33,3 +33,8 @@ uv.lock text eol=lf
 *.jpeg binary
 *.gif binary
 *.pdf binary
+# Browser assets
+*.html text eol=lf
+*.css text eol=lf
+*.mjs text eol=lf
+*.webp binary
